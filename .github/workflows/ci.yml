@@ -457,7 +457,7 @@ jobs:
                   f"{report['rejected_findings']} candidate(s) failed evidence validation"
               )
           print(
-              f"Validated runtime report: {len(report['findings'])} accepted, "
+              f"Runtime report: {len(report['findings'])} source-line-anchored model candidate(s), "
               f"{report['rejected_findings']} rejected finding(s)"
           )
           PY
