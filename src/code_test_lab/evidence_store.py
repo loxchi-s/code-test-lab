@@ -26,7 +26,7 @@ class EvidenceStoreError(ValueError):
 
 def _safe_relative_path(value: str) -> PurePosixPath:
     path = PurePosixPath(value)
-    if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
+    if (\n        path.is_absolute()\n        or not path.parts\n        or ":" in path.parts[0]\n        or any(part in {"", ".", ".."} for part in path.parts)\n    ):
         raise EvidenceStoreError(f"Unsafe evidence path: {value!r}")
     if "\\" in value:
         raise EvidenceStoreError(f"Evidence paths must use POSIX separators: {value!r}")
@@ -97,7 +97,7 @@ def create_evidence_bundle(evidence_dir: Path, metadata: Mapping[str, Any]) -> d
     records = []
     for path in payload_paths:
         digest, size = _hash_file(path)
-        records.append({"path": path.relative_to(evidence_dir).as_posix(), "size_bytes": size, "sha256": digest})
+        records.append({\n            "path": path.relative_to(evidence_dir).as_posix(),\n            "size_bytes": size,\n            "sha256": digest,\n        })
     manifest: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "created_at": datetime.now(UTC).isoformat(),
