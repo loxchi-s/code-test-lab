@@ -24,6 +24,8 @@ The model is asked to inspect five dimensions:
 4. Cohesion
 5. Testability
 
+The structured response must include exactly one model-declared assessment for each dimension. Each assessment reports either `candidate_reported` or `no_candidate`, with a bounded summary. The validator rejects missing, duplicate, malformed, or internally inconsistent assessments; a `candidate_reported` assessment must have at least one candidate that survives exact added-line location validation. This checks response completeness and internal consistency only. It cannot prove that the model actually inspected the dimension or that a `no_candidate` assessment is correct. Coverage is therefore labeled model-declared and unverified, never as a completed independent architecture check.
+
 A model candidate must include severity, category, title, changed file, positive line number, rationale, and recommendation. The validator rejects unknown categories, invalid severities, invalid line references, and references to files outside the changed-file set. It attaches the exact added source line as a location anchor rather than trusting model-generated quotations. This proves only source-location provenance; it does not prove that the rationale, recommendation, category, or severity is correct. Every candidate is unverified and requires human assessment.
 
 ## Data handling and security limits
@@ -68,5 +70,6 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 - JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, source-line-anchored model candidates, and rejected-candidate count.
 - Markdown is the human-readable review summary and is also published to the Actions job summary.
 - SARIF 2.1.0 is a static-analysis interchange format suitable for compatible code-scanning tools. This workflow currently stores SARIF as an artifact; it does not upload it to GitHub Code Scanning.
-- Markdown always marks the report as requiring human review and labels model severity as unverified. SARIF emits candidates at `note` level and preserves the model-assigned severity only as metadata, preventing unverified Critical/High claims from becoming scanner errors. Rejected candidates are excluded and categorized.
+- Markdown always marks the report as requiring human review and labels model severity as unverified. It also renders all five model-declared category assessments, explicitly warning that coverage is self-reported. SARIF emits candidates at `note` level and preserves the model-assigned severity only as metadata, preventing unverified Critical/High claims from becoming scanner errors. Rejected candidates are excluded and categorized.
+- Missing or inconsistent category assessments fail report generation. This is a fail-closed schema/completeness check, not proof of semantic review quality; the workflow remains informational and non-blocking.
 - A source-line-anchored candidate is not a confirmed finding. Zero candidates do not establish that the reviewed code is safe or defect-free.
