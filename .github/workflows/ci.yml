@@ -370,3 +370,100 @@ jobs:
 
       - name: Run cross-platform metadata and filesystem tests
         run: python -m pytest -q tests/unit/test_target_preparation.py tests/architecture/test_dependency_boundaries.py -k "not symlinked_pyproject"
+
+  ollama-runtime-validation:
+    name: Ollama runtime validation (PR #22 only)
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 22 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pinned Ollama runtime and verify checksum
+        run: |
+          archive="$RUNNER_TEMP/ollama-linux-amd64.tar.zst"
+          curl --fail --silent --show-error --location \\
+            https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-amd64.tar.zst \\
+            --output "$archive"
+          echo "8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f  $archive" \\
+            | sha256sum --check
+          sudo tar --zstd -xf "$archive" -C /usr/local
+          test -x /usr/local/bin/ollama
+          ollama --version | grep -F "0.40.19"
+
+      - name: Start local Ollama and pull test model
+        env:
+          MODEL: qwen2.5-coder:1.5b
+        run: |
+          ollama serve > "$RUNNER_TEMP/ollama-server.log" 2>&1 &
+          ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/ollama-server.log"
+            echo "::error::Ollama server failed to start"
+            exit 1
+          fi
+          ollama pull "$MODEL"
+          ollama list
+
+      - name: Build exact PR diff within the review bound
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
+          git diff --no-ext-diff --unified=3 "$BASE_SHA...$HEAD_SHA" -- \\
+            . ':!*.lock' ':!*.svg' > "$RUNNER_TEMP/review.diff"
+          bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
+          if (( bytes == 0 || bytes > 49152 )); then
+            echo "::error::PR diff is empty or exceeds the 48 KiB review limit (actual: $bytes bytes)"
+            exit 2
+          fi
+          echo "Runtime review input: $bytes bytes"
+
+      - name: Execute Ollama inference and validate evidence JSON
+        env:
+          OLLAMA_HOST: http://127.0.0.1:11434
+        run: |
+          python scripts/ollama_review.py \\
+            --diff "$RUNNER_TEMP/review.diff" \\
+            --report "$RUNNER_TEMP/ollama-review.json" \\
+            --model qwen2.5-coder:1.5b
+          python -I - "$RUNNER_TEMP/ollama-review.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          report = json.loads(path.read_text(encoding="utf-8"))
+          assert report["schema_version"] == 1
+          assert report["model"] == "qwen2.5-coder:1.5b"
+          assert report["review_type"] == "experimental_non_blocking"
+          assert isinstance(report["findings"], list)
+          assert len(report["findings"]) <= 100
+          print(f"Validated runtime report: {len(report['findings'])} finding(s)")
+          PY
+
+      - name: Upload runtime evidence and server log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.2
+        with:
+          name: ollama-runtime-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ollama-review.json
+            ${{ runner.temp }}/ollama-server.log
+          if-no-files-found: ignore
+          retention-days: 7
