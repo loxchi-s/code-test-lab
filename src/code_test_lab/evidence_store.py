@@ -139,8 +139,13 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
             errors.append(f"Invalid or duplicate checksum entry at line {line_number}")
             continue
         expected[relative] = digest
+        target = evidence_dir
         try:
-            actual, _ = _hash_file(evidence_dir.joinpath(*safe_path.parts))
+            for part in safe_path.parts:
+                target = target / part
+                if target.is_symlink():
+                    raise EvidenceStoreError(f"Symbolic link in evidence path: {relative}")
+            actual, _ = _hash_file(target)
         except EvidenceStoreError as exc:
             errors.append(str(exc))
             continue
@@ -161,6 +166,15 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
                 errors.append(f"Manifest/checksum disagreement: {relative}")
     if "manifest.json" not in expected:
         errors.append("Manifest checksum is missing")
+    try:
+        actual_files = {
+            path.relative_to(evidence_dir).as_posix()
+            for path in _list_payload_files(evidence_dir)
+        } | {"manifest.json"}
+        if actual_files != set(expected):
+            errors.append("Evidence bundle contains missing or unchecksummed files")
+    except EvidenceStoreError as exc:
+        errors.append(str(exc))
     return errors
 
 
