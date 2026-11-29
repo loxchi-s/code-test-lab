@@ -393,7 +393,10 @@ def test_readme_is_a_reference_index() -> None:
 
     assert "[Project usage guide](docs/usage.md)" in readme
     assert "[Sandbox execution policy](config/test-policy.yml)" in readme
-    assert "[External Python repository workflow](.github/workflows/python-repository-sandbox.yml)" in readme
+    assert (
+        "[External Python repository workflow]"
+        "(.github/workflows/python-repository-sandbox.yml)"
+    ) in readme
     assert "## Execution model" not in readme
     assert "## Test another public Python repository" not in readme
 
