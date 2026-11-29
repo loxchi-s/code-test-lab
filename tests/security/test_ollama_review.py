@@ -111,6 +111,14 @@ def test_validate_findings_rejects_fabricated_evidence() -> None:
         )
 
 
+def test_validate_findings_rejects_partial_line_evidence() -> None:
+    with pytest.raises(ValueError, match="entire added source line"):
+        MODULE.validate_findings(
+            {"findings": [_finding(evidence="from database")]},
+            {"src/domain.py": {12: "from database import Session"}},
+        )
+
+
 def test_validate_findings_accepts_exact_added_line_evidence() -> None:
     finding = _finding()
     assert MODULE.validate_findings(
