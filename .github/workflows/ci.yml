@@ -400,7 +400,7 @@ jobs:
 
       - name: Start local Ollama and pull test model
         env:
-          MODEL: qwen2.5-coder:1.5b
+          MODEL: qwen2.5-coder:0.5b
         run: |
           ollama serve > "$RUNNER_TEMP/ollama-server.log" 2>&1 &
           ready=false
@@ -425,7 +425,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
-          git diff --no-ext-diff --unified=3 "$BASE_SHA...$HEAD_SHA" -- \
+          git diff --no-ext-diff --unified=0 "$BASE_SHA...$HEAD_SHA" -- \
             scripts/ollama_review.py \
             .github/workflows/ollama-local-review.yml \
             .github/workflows/ci.yml Dockerfile docs/ollama-local-architecture-review.md \
@@ -446,7 +446,7 @@ jobs:
           python scripts/ollama_review.py \
             --diff "$RUNNER_TEMP/review.diff" \
             --report "$RUNNER_TEMP/ollama-review.json" \
-            --model qwen2.5-coder:1.5b
+            --model qwen2.5-coder:0.5b
           python -I - "$RUNNER_TEMP/ollama-review.json" <<'PY'
           import json
           import sys
@@ -455,7 +455,7 @@ jobs:
           path = Path(sys.argv[1])
           report = json.loads(path.read_text(encoding="utf-8"))
           assert report["schema_version"] == 1
-          assert report["model"] == "qwen2.5-coder:1.5b"
+          assert report["model"] == "qwen2.5-coder:0.5b"
           assert report["review_type"] == "experimental_non_blocking"
           assert isinstance(report["findings"], list)
           assert len(report["findings"]) <= 100
