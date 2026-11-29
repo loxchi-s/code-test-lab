@@ -18,6 +18,8 @@ from yaml.tokens import (
 
 from code_test_lab.execution_policy import PolicyError, validate_execution_policy
 
+__all__ = ["PolicyError", "load_execution_policy"]
+
 _MAX_POLICY_BYTES = 64 * 1024
 _MAX_YAML_NODES = 10_000
 _MAX_YAML_DEPTH = 32
