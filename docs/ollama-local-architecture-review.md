@@ -10,7 +10,7 @@ This is an opt-in, manually dispatched experiment. It is not a required check an
 - Installs Ollama and downloads the selected model for each run; model caching is intentionally not configured yet.
 - Runs inference against the local Ollama HTTP endpoint only.
 - Defaults to `qwen2.5-coder:1.5b`; the model input is restricted to a conservative tag character set.
-- Reviews a bounded Git diff (maximum 6 KiB) and emits a JSON report plus a seven-day Actions artifact.
+- Reviews a bounded Git diff (maximum 48 KiB) and emits a JSON report plus a seven-day Actions artifact.
 - Has a 25-minute job timeout and no repository write permissions.
 - Does not execute code from the reviewed diff, post comments, change files, commit, push, or merge.
 
