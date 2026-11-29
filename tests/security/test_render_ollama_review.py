@@ -15,7 +15,7 @@ SPEC.loader.exec_module(MODULE)
 
 def _report(**overrides: object) -> dict[str, object]:
     report: dict[str, object] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "model": "qwen2.5-coder:1.5b",
         "review_type": "experimental_non_blocking",
         "findings": [{
@@ -120,7 +120,7 @@ def test_renderer_rejects_invalid_finding_line() -> None:
 
 def test_renderer_rejects_unsupported_report_schema() -> None:
     with pytest.raises(ValueError, match="schema version"):
-        MODULE.render_markdown(_report(schema_version=2))
+        MODULE.render_markdown(_report(schema_version=3))
 
 
 def test_renderer_cli_writes_both_formats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
