@@ -95,12 +95,12 @@ def test_validate_findings_rejects_unmodified_file_reference() -> None:
         )
 
 
-def test_validate_findings_rejects_context_line_even_if_file_changed() -> None:
-    with pytest.raises(ValueError, match="not an added line"):
-        MODULE.validate_findings(
-            {"findings": [_finding(line=11)]},
-            {"src/domain.py": {12: "from database import Session"}},
-        )
+def test_validate_findings_canonicalizes_context_line_with_exact_evidence() -> None:
+    finding = _finding(line=11)
+    assert MODULE.validate_findings(
+        {"findings": [finding]},
+        {"src/domain.py": {12: "from database import Session"}},
+    ) == [{**finding, "line": 12}]
 
 
 def test_validate_findings_rejects_fabricated_evidence() -> None:
@@ -211,15 +211,7 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "MAX_DIFF_BYTES = 49_152" in script_content
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
-    assert '"num_ctx": 32768' in script_content
-
-
-def test_validate_findings_canonicalizes_wrong_line_with_unique_exact_evidence() -> None:
-    finding = _finding(line=11)
-    assert MODULE.validate_findings(
-        {"findings": [finding]},
-        {"src/domain.py": {12: "from database import Session"}},
-    ) == [{**finding, "line": 12}]
+    assert '"num_ctx": 16384, "num_predict": 1024' in script_content
 
 
 def test_validate_findings_rejects_ambiguous_exact_evidence_for_wrong_line() -> None:
