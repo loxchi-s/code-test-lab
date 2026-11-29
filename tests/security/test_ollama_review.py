@@ -182,7 +182,7 @@ def test_request_review_disables_environment_proxies(
     monkeypatch.setattr(MODULE, "build_opener", fake_build_opener)
     with pytest.raises(OSError, match="intentionally blocked"):
         MODULE.request_review(
-            "http://127.0.0.1:11434", "qwen2.5-coder:1.5b", "test prompt"
+            "http://127.0.0.1:11434", "qwen2.5-coder:0.5b", "test prompt"
         )
     assert any(
         isinstance(handler, MODULE.ProxyHandler) and handler.proxies == {}
@@ -211,7 +211,13 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "MAX_DIFF_BYTES = 49_152" in script_content
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
-    assert '"num_ctx": 16384, "num_predict": 1024' in script_content
+    assert '"num_ctx": 8192, "num_predict": 512' in script_content
+    assert "timeout=600" in script_content
+    ci_workflow = SCRIPT.parents[1] / ".github" / "workflows" / "ci.yml"
+    ci_content = ci_workflow.read_text(encoding="utf-8")
+    assert "MODEL: qwen2.5-coder:0.5b" in ci_content
+    assert "--unified=0" in ci_content
+    assert "--model qwen2.5-coder:0.5b" in ci_content
 
 
 def test_validate_findings_rejects_ambiguous_exact_evidence_for_wrong_line() -> None:
