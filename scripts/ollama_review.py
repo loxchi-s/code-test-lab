@@ -8,10 +8,10 @@ import json
 import os
 import re
 import sys
-import urllib.request
-from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 MAX_DIFF_BYTES = 65_536
 MAX_RESPONSE_BYTES = 1_048_576
@@ -35,8 +35,14 @@ JSON_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "required": [
-                    "severity", "category", "title", "file", "line",
-                    "evidence", "rationale", "recommendation",
+                    "severity",
+                    "category",
+                    "title",
+                    "file",
+                    "line",
+                    "evidence",
+                    "rationale",
+                    "recommendation",
                 ],
                 "additionalProperties": False,
                 "properties": {
@@ -72,7 +78,9 @@ def load_diff(path: Path) -> tuple[str, set[str]]:
     diff = raw.decode("utf-8", errors="replace")
     for pattern in SECRET_PATTERNS:
         if pattern.search(diff):
-            raise ValueError("Diff contains secret-like material; refusing to send it to the model")
+            raise ValueError(
+                "Diff contains secret-like material; refusing to send it to the model"
+            )
     changed_paths = set(PATH_PATTERN.findall(diff))
     if not changed_paths:
         raise ValueError("Diff contains no supported text-file changes")
@@ -95,7 +103,24 @@ def build_prompt(diff: str) -> str:
     )
 
 
+def validate_local_host(host: str) -> str:
+    parsed_host = urlsplit(host)
+    if (
+        parsed_host.scheme != "http"
+        or parsed_host.hostname not in {"127.0.0.1", "localhost"}
+        or parsed_host.port != 11434
+        or parsed_host.username is not None
+        or parsed_host.password is not None
+        or parsed_host.query
+        or parsed_host.fragment
+        or parsed_host.path not in {"", "/"}
+    ):
+        raise ValueError("Ollama endpoint must be the local 127.0.0.1:11434 service")
+    return f"http://{parsed_host.hostname}:11434"
+
+
 def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
+    local_host = validate_local_host(host)
     payload = {
         "model": model,
         "prompt": prompt,
@@ -103,12 +128,13 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "format": JSON_SCHEMA,
         "options": {"temperature": 0, "num_ctx": 8192},
     }
-    parsed_host = urlsplit(host)\n    if (\n        parsed_host.scheme != "http"\n        or parsed_host.hostname not in {"127.0.0.1", "localhost"}\n        or parsed_host.port != 11434\n        or parsed_host.username is not None\n        or parsed_host.password is not None\n        or parsed_host.query\n        or parsed_host.fragment\n    ):\n        raise ValueError("Ollama endpoint must be the local 127.0.0.1:11434 service")\n    request = urllib.request.Request(\n        f"{host.rstrip('/')}/api/generate",
+    request = Request(
+        f"{local_host}/api/generate",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=240) as response:  # noqa: S310 - endpoint is loopback-only
+    with urlopen(request, timeout=240) as response:  # noqa: S310 - validated loopback URL only
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError("Ollama response exceeds the 1 MiB limit")
