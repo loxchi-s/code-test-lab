@@ -87,52 +87,78 @@ def test_secret_scanner_rejects_known_secret_patterns(tmp_path: Path, secret: st
     )
     with pytest.raises(ValueError, match="secret-like"):
         MODULE.load_diff(diff)
-def test_validate_findings_rejects_unmodified_file_reference() -> None:
-    with pytest.raises(ValueError, match="outside the changed-file set"):
-        MODULE.validate_findings(
-            {"findings": [_finding(file="src/untouched.py")]},
-            {"src/domain.py": {12: "from database import Session"}},
-        )
+def test_validate_findings_discards_unmodified_file_reference() -> None:
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [_finding(file="src/untouched.py")]},
+        {"src/domain.py": {12: "from database import Session"}},
+    )
+    assert findings == []
+    assert rejected == 1
 
 
 def test_validate_findings_canonicalizes_context_line_with_exact_evidence() -> None:
     finding = _finding(line=11)
-    assert MODULE.validate_findings(
+    findings, rejected = MODULE.validate_findings(
         {"findings": [finding]},
         {"src/domain.py": {12: "from database import Session"}},
-    ) == [{**finding, "line": 12}]
+    )
+    assert findings == [{**finding, "line": 12}]
+    assert rejected == 0
 
 
-def test_validate_findings_rejects_fabricated_evidence() -> None:
-    with pytest.raises(ValueError, match="does not match"):
-        MODULE.validate_findings(
-            {"findings": [_finding(evidence="from sqlalchemy import Engine")]},
-            {"src/domain.py": {12: "from database import Session"}},
-        )
-
-
-def test_validate_findings_rejects_partial_line_evidence() -> None:
-    with pytest.raises(ValueError, match="entire added source line"):
-        MODULE.validate_findings(
-            {"findings": [_finding(evidence="from database")]},
-            {"src/domain.py": {12: "from database import Session"}},
-        )
+@pytest.mark.parametrize(
+    "finding",
+    [
+        _finding(evidence="from sqlalchemy import Engine"),
+        _finding(evidence="from database"),
+        _finding(line=True),
+    ],
+)
+def test_validate_findings_discards_invalid_evidence_or_location(
+    finding: dict[str, object],
+) -> None:
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [finding]},
+        {"src/domain.py": {12: "from database import Session"}},
+    )
+    assert findings == []
+    assert rejected == 1
 
 
 def test_validate_findings_accepts_exact_added_line_evidence() -> None:
     finding = _finding()
-    assert MODULE.validate_findings(
+    findings, rejected = MODULE.validate_findings(
         {"findings": [finding]},
         {"src/domain.py": {12: "from database import Session"}},
-    ) == [finding]
+    )
+    assert findings == [finding]
+    assert rejected == 0
 
 
-def test_validate_findings_rejects_boolean_line_number() -> None:
-    with pytest.raises(ValueError, match="integer"):
-        MODULE.validate_findings(
-            {"findings": [_finding(line=True)]},
-            {"src/domain.py": {1: "x"}},
-        )
+def test_validate_findings_discards_ambiguous_wrong_line_evidence() -> None:
+    finding = _finding(line=11)
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [finding]},
+        {
+            "src/domain.py": {
+                12: "from database import Session",
+                20: "from database import Session",
+            }
+        },
+    )
+    assert findings == []
+    assert rejected == 1
+
+
+def test_validate_findings_keeps_valid_items_and_counts_invalid_items() -> None:
+    valid = _finding()
+    invalid = _finding(file="src/main.rs")
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [valid, invalid]},
+        {"src/domain.py": {12: "from database import Session"}},
+    )
+    assert findings == [valid]
+    assert rejected == 1
 
 
 def test_prompt_treats_diff_as_json_escaped_untrusted_data() -> None:
