@@ -63,9 +63,9 @@ jobs:
             -ec 'ruff check --no-cache src tests scripts
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
-            python -m compileall -q src
-            mypy --cache-dir=/tmp/mypy_cache src
-            bandit -r src'
+            python -m compileall -q src scripts
+            mypy --cache-dir=/tmp/mypy_cache src scripts/ollama_review.py
+            bandit -r src scripts'
 
       - name: Smoke test restricted Python repository sandbox
         if: ${{ !cancelled() && steps.build-image.outcome == 'success' && steps.docker-capabilities.outcome == 'success' }}
