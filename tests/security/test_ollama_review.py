@@ -230,12 +230,12 @@ def test_validate_findings_rejects_ambiguous_exact_evidence_for_wrong_line() -> 
 
 def test_prompt_lists_only_paths_present_in_diff() -> None:
     diff = (
-        "diff --git a/src/domain.py b/src/domain.py\\n"
-        "--- a/src/domain.py\\n"
-        "+++ b/src/domain.py\\n"
-        "@@ -1 +1 @@\\n"
-        "-old\\n"
-        "+new\\n"
+        "diff --git a/src/domain.py b/src/domain.py\n"
+        "--- a/src/domain.py\n"
+        "+++ b/src/domain.py\n"
+        "@@ -1 +1 @@\n"
+        "-old\n"
+        "+new\n"
     )
     prompt = MODULE.build_prompt(diff)
     assert '["src/domain.py"]' in prompt
