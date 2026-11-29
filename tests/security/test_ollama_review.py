@@ -42,6 +42,7 @@ def test_load_diff_rejects_secret_like_content(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="secret-like"):
         MODULE.load_diff(diff)
 
+
 def test_load_diff_rejects_oversized_input(tmp_path: Path) -> None:
     diff = tmp_path / "large.diff"
     diff.write_bytes(b"x" * (MODULE.MAX_DIFF_BYTES + 1))
@@ -88,6 +89,7 @@ def test_prompt_marks_diff_as_untrusted_data() -> None:
 
     assert "untrusted source data" in prompt
     assert "UNTRUSTED DIFF START" in prompt
+
 
 def test_validate_local_host_rejects_remote_endpoint() -> None:
     with pytest.raises(ValueError, match="local"):
