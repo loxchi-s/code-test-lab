@@ -246,18 +246,19 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "--model qwen2.5-coder:0.5b" in ci_content
 
 
-def test_validate_findings_rejects_ambiguous_exact_evidence_for_wrong_line() -> None:
+def test_validate_findings_discards_ambiguous_exact_evidence_for_wrong_line() -> None:
     finding = _finding(line=11)
-    with pytest.raises(ValueError, match="ambiguous"):
-        MODULE.validate_findings(
-            {"findings": [finding]},
-            {
-                "src/domain.py": {
-                    12: "from database import Session",
-                    20: "from database import Session",
-                }
-            },
-        )
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [finding]},
+        {
+            "src/domain.py": {
+                12: "from database import Session",
+                20: "from database import Session",
+            }
+        },
+    )
+    assert findings == []
+    assert rejected == 1
 
 
 def test_prompt_lists_only_paths_present_in_diff() -> None:
