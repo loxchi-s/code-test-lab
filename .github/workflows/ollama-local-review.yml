@@ -123,6 +123,7 @@ jobs:
           print()
           print(f"Model: `{report['model']}`")
           print(f"Findings: {len(report['findings'])}")
+          print(f"Rejected model findings: {report['rejected_findings']}")
           for finding in report["findings"]:
               print()
               print(f"## [{finding['severity']}] {finding['title']}")
