@@ -355,3 +355,35 @@ def test_prompt_lists_only_paths_present_in_diff() -> None:
     assert '["src/domain.py"]' in prompt
     assert "Do not mention or infer any other repository path" in prompt
 
+
+
+
+def test_validate_findings_rejects_incomplete_category_coverage() -> None:
+    result = _review_result([])
+    result["assessments"] = result["assessments"][:-1]
+    with pytest.raises(ValueError, match="all five"):
+        MODULE.validate_findings(result, {"src/domain.py": {}})
+
+
+def test_validate_findings_rejects_duplicate_category_coverage() -> None:
+    result = _review_result([])
+    assessments = result["assessments"]
+    assessments[-1] = dict(assessments[0])
+    with pytest.raises(ValueError, match="duplicate"):
+        MODULE.validate_findings(result, {"src/domain.py": {}})
+
+
+def test_validate_findings_rejects_candidate_status_without_anchored_finding() -> None:
+    result = _review_result([])
+    result["assessments"][0]["status"] = "candidate_reported"
+    with pytest.raises(ValueError, match="does not match"):
+        MODULE.validate_findings(result, {"src/domain.py": {}})
+
+
+def test_validate_findings_accepts_all_five_model_declared_no_candidate_statuses() -> None:
+    findings, rejected = MODULE.validate_findings(
+        _review_result([]),
+        {"src/domain.py": {12: "pass"}},
+    )
+    assert findings == []
+    assert rejected == 0
