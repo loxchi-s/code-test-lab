@@ -142,9 +142,17 @@ def test_prompt_treats_diff_as_json_escaped_untrusted_data() -> None:
     assert "UNTRUSTED_DIFF_JSON=" in prompt
 
 
-def test_local_host_rejects_remote_endpoint() -> None:
+@pytest.mark.parametrize(
+    "host",
+    [
+        "https://example.com:11434",
+        "http://localhost:11434",
+        "http://127.0.0.2:11434",
+    ],
+)
+def test_local_host_rejects_noncanonical_loopback(host: str) -> None:
     with pytest.raises(ValueError, match="local"):
-        MODULE.validate_local_host("https://example.com:11434")
+        MODULE.validate_local_host(host)
 
 
 def test_local_host_accepts_loopback_endpoint() -> None:
