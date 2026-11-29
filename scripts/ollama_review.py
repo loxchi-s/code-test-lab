@@ -147,7 +147,7 @@ def validate_local_host(host: str) -> str:
     parsed_host = urlsplit(host)
     if (
         parsed_host.scheme != "http"
-        or parsed_host.hostname not in {"127.0.0.1", "localhost"}
+        or parsed_host.hostname != "127.0.0.1"
         or parsed_host.port != 11434
         or parsed_host.username is not None
         or parsed_host.password is not None
@@ -156,7 +156,7 @@ def validate_local_host(host: str) -> str:
         or parsed_host.path not in {"", "/"}
     ):
         raise ValueError("Ollama endpoint must be the local 127.0.0.1:11434 service")
-    return f"http://{parsed_host.hostname}:11434"
+    return "http://127.0.0.1:11434"
 
 
 class RejectRedirectHandler(HTTPRedirectHandler):
