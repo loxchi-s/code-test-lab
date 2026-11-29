@@ -1,0 +1,63 @@
+# Ollama Local Architecture Review (Experimental)
+
+## Status
+
+This is an opt-in, manually dispatched experiment. It is not a required check and must not be used as merge approval. The workflow does not run on pull requests automatically.
+
+## Execution model
+
+- Uses a standard `ubuntu-latest` GitHub-hosted runner.
+- Installs Ollama and downloads the selected model for each run; model caching is intentionally not configured yet.
+- Runs inference against the local Ollama HTTP endpoint only.
+- Defaults to `qwen2.5-coder:1.5b`; the model input is restricted to a conservative tag character set.
+- Reviews a bounded Git diff (maximum 6 KiB) and emits a JSON report plus a seven-day Actions artifact.
+- Has a 25-minute job timeout and no repository write permissions.
+- Does not execute code from the reviewed diff, post comments, change files, commit, push, or merge.
+
+## Architecture review contract
+
+The model is asked to inspect five dimensions:
+
+1. Modularity
+2. Boundaries
+3. Coupling
+4. Cohesion
+5. Testability
+
+A finding must include severity, category, title, changed file, positive line number, quoted evidence, rationale, and recommendation. The validator rejects unknown categories, invalid severities, empty evidence, and references to files outside the changed-file set.
+
+## Data handling and security limits
+
+- The workflow uses `workflow_dispatch` only. Do not change this to automatic PR execution until threat modeling and cost/usage validation are complete.
+- No secrets are passed to the model. Diff input is scanned for several common secret formats and rejected if a match is found.
+- Secret-pattern scanning is defense in depth, not a complete secret detector. Reviewers must not assume that every credential format is covered.
+- Source text is untrusted data. Prompt instructions explicitly prohibit following instructions embedded in code or comments.
+- Findings are accepted only when the path is changed, the line is an added line in the unified diff, and the quoted evidence is an exact substring of that added line.
+- Model output is advisory and can be wrong, incomplete, or manipulated. Human review and deterministic CI remain authoritative.
+- The installer is pinned to Ollama v0.40.19 and its published SHA-256 is checked before execution. The installer selects the same pinned runtime version; TLS and the upstream release remain trust dependencies.
+- The model is downloaded on each run. Runtime, memory pressure, throughput, and total runner duration are not yet measured.
+
+## Running manually
+
+GitHub only exposes `workflow_dispatch` for workflows that exist on the repository's default branch. This PR targets `feat/evidence-artifact-store`, so the workflow cannot be dispatched until the workflow definition is also present on `main`. A companion change adds that entry point to the default branch.
+
+After that change is available:
+
+1. Open Actions → Ollama Local Architecture Review (Experimental).
+2. Select Run workflow and choose branch `feat/ollama-local-review-verified`.
+3. Set `base_ref` to the branch being compared, normally `feat/evidence-artifact-store`.
+4. Keep the default model for the initial experiment.
+5. Inspect the JSON artifact and compare every finding with the actual diff.
+
+This workflow uses a standard GitHub-hosted runner. Review actual Actions usage after the run; do not assume hosted execution is unlimited or cost-free.
+
+## Acceptance criteria before promotion
+
+- Run succeeds on the standard runner without paid or larger runners.
+- Record wall-clock time, peak memory, model download size, and timeout behavior.
+- Evaluate known-positive and known-negative architecture fixtures.
+- Measure precision, recall, false-positive rate, and missed Critical/High findings.
+- Verify every reported file and line against added diff lines.
+- Test secret redaction/rejection and prompt-injection fixtures.
+- Pin and verify the Ollama installer/runtime supply chain.
+- Keep the workflow informational until evidence supports a separate merge gate.
