@@ -523,7 +523,10 @@ def test_external_sandbox_uploads_checksum_backed_evidence() -> None:
     workflow = _workflow()
     steps = workflow["jobs"]["python-sandbox"]["steps"]
     test_step = next(step for step in steps if step.get("id") == "test")
-    generate = next(step for step in steps if step.get("name") == "Generate execution evidence manifest")
+    generate = next(
+        step for step in steps
+        if step.get("name") == "Generate execution evidence manifest"
+    )
     upload = next(step for step in steps if step.get("name") == "Upload execution evidence")
 
     assert 'tee "$EVIDENCE_DIR/target-test.log"' in test_step["run"]
