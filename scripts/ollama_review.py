@@ -37,6 +37,7 @@ JSON_SCHEMA: dict[str, Any] = {
     "properties": {
         "findings": {
             "type": "array",
+            "maxItems": 10,
             "items": {
                 "type": "object",
                 "required": [
@@ -182,7 +183,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "prompt": prompt,
         "stream": False,
         "format": JSON_SCHEMA,
-        "options": {"temperature": 0, "num_ctx": 32768},
+        "options": {"temperature": 0, "num_ctx": 16384, "num_predict": 1024},
     }
     request = Request(  # noqa: S310 - URL is validated as loopback-only above
         f"{local_host}/api/generate",
