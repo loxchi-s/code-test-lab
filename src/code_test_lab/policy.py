@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from code_test_lab.execution_policy import PolicyError, validate_execution_policy
-
 import yaml
 from yaml.tokens import (
     BlockEndToken,
@@ -17,6 +15,8 @@ from yaml.tokens import (
     FlowSequenceEndToken,
     FlowSequenceStartToken,
 )
+
+from code_test_lab.execution_policy import PolicyError, validate_execution_policy
 
 _MAX_POLICY_BYTES = 64 * 1024
 _MAX_YAML_NODES = 10_000

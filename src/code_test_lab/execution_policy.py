@@ -18,6 +18,8 @@ _MAX_CPUS = 4
 _MAX_PIDS = 512
 _MAX_TIMEOUT_MINUTES = 20
 _MAX_UID_GID = 65535
+
+
 class PolicyError(ValueError):
     """Raised when the isolation policy is invalid or unsafe."""
 
@@ -40,13 +42,13 @@ def _size_in_mib(
 
 def validate_execution_policy(document: Any) -> dict[str, Any]:
     """Validate a parsed policy mapping without file, YAML, or framework access."""
-        if (
+    if (
         not isinstance(document, dict)
         or isinstance(document.get("version"), bool)
         or document.get("version") != 1
     ):
         raise PolicyError("Policy must be a mapping with version: 1")
-    
+
     execution = document.get("execution")
     if not isinstance(execution, dict):
         raise PolicyError("Policy execution section must be a mapping")
@@ -57,20 +59,20 @@ def validate_execution_policy(document: Any) -> dict[str, Any]:
         raise PolicyError("Only network: disabled is permitted")
     if execution["filesystem"] != "read-only":
         raise PolicyError("Only filesystem: read-only is permitted")
-    
+
     user = execution["user"]
     if not isinstance(user, str) or not re.fullmatch(r"[0-9]+:[0-9]+", user):
         raise PolicyError("Execution user must be an ASCII numeric UID:GID pair")
     uid, gid = (int(part) for part in user.split(":"))
     if not 1 <= uid <= _MAX_UID_GID or not 1 <= gid <= _MAX_UID_GID:
         raise PolicyError("Execution UID and GID must be non-root values in range 1..65535")
-    
+
     _size_in_mib(
         execution["memory"], key="memory",
         maximum=_MAX_MEMORY_MIB, minimum=_MIN_DOCKER_MEMORY_MIB,
     )
     _size_in_mib(execution["tmpfs_size"], key="tmpfs_size", maximum=_MAX_TMPFS_MIB)
-    
+
     cpus = execution["cpus"]
     if isinstance(cpus, bool) or not isinstance(cpus, (int, float)):
         raise PolicyError(
@@ -92,7 +94,7 @@ def validate_execution_policy(document: Any) -> dict[str, Any]:
             f"Execution setting 'cpus' must be in range [0.01, {_MAX_CPUS}] "
             "and representable as whole NanoCPUs"
         )
-    
+
     for key, maximum in (
         ("pids_limit", _MAX_PIDS),
         ("timeout_minutes", _MAX_TIMEOUT_MINUTES),
@@ -104,7 +106,7 @@ def validate_execution_policy(document: Any) -> dict[str, Any]:
         raise PolicyError("All Linux capabilities must be dropped")
     if execution["no_new_privileges"] is not True:
         raise PolicyError("no_new_privileges must be true")
-    
+
     ci = document.get("ci")
     if not isinstance(ci, dict):
         raise PolicyError("Policy ci section must be a mapping")
