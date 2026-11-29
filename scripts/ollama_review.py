@@ -73,18 +73,24 @@ def extract_added_lines(diff: str) -> dict[str, dict[int, str]]:
     added: dict[str, dict[int, str]] = {}
     current_path: str | None = None
     new_line = 0
+    in_hunk = False
     hunk = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
     for line in diff.splitlines():
-        if line.startswith("+++ b/"):
+        if line.startswith("diff --git "):
+            current_path = None
+            in_hunk = False
+            continue
+        if not in_hunk and line.startswith("+++ b/"):
             current_path = line[6:]
             added.setdefault(current_path, {})
             continue
-        if line.startswith("+++ /dev/null"):
+        if not in_hunk and line.startswith("+++ /dev/null"):
             current_path = None
             continue
         match = hunk.match(line)
         if match:
             new_line = int(match.group(1))
+            in_hunk = True
             continue
         if current_path is None or not line:
             continue
