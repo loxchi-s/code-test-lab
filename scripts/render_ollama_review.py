@@ -105,7 +105,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"**Rejected model candidates:** {rejected}", "",
         "> The validator checks only that each location is an exact added source line. "
         "It does not verify the model's rationale, recommendation, category, or severity. "
-        "Every candidate must be independently reviewed by a human; model severity is untrusted.", "",
+        "Every candidate must be independently reviewed by a human; "
+        "model severity is untrusted.", "",
     ]
     if rejected:
         lines.extend([
