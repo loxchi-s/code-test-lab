@@ -17,6 +17,8 @@ SCHEMA_VERSION = 1
 MAX_FILES = 1000
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 50 * 1024 * 1024
+MAX_MANIFEST_BYTES = 1024 * 1024
+MAX_CHECKSUM_BYTES = 256 * 1024
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -68,7 +70,8 @@ def _list_payload_files(root: Path) -> list[Path]:
                 )
         for filename in filenames:
             candidate = current_path / filename
-            if candidate.name in {"manifest.json", "checksums.sha256"}:
+            relative = candidate.relative_to(root).as_posix()
+            if relative in {"manifest.json", "checksums.sha256"}:
                 continue
             if candidate.is_symlink() or not candidate.is_file():
                 raise EvidenceStoreError(
@@ -159,6 +162,21 @@ def create_evidence_bundle(
     return manifest
 
 
+def _read_control_text(path: Path, max_bytes: int) -> str:
+    """Read a small UTF-8 manifest/control file without unbounded allocation."""
+    try:
+        with path.open("rb") as stream:
+            content = stream.read(max_bytes + 1)
+    except OSError as exc:
+        raise EvidenceStoreError(f"Unable to read {path.name}: {exc}") from exc
+    if len(content) > max_bytes:
+        raise EvidenceStoreError(f"Control file exceeds {max_bytes} bytes: {path.name}")
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise EvidenceStoreError(f"Control file must be UTF-8: {path.name}") from exc
+
+
 def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
     """Verify checksums, safe paths, and manifest-to-checksum consistency."""
     if evidence_dir.is_symlink() or not evidence_dir.is_dir():
@@ -172,9 +190,10 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
         return ["Manifest or checksum file is missing"]
 
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        checksum_text = checksums_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        manifest_text = _read_control_text(manifest_path, MAX_MANIFEST_BYTES)
+        checksum_text = _read_control_text(checksums_path, MAX_CHECKSUM_BYTES)
+        manifest = json.loads(manifest_text)
+    except (EvidenceStoreError, json.JSONDecodeError) as exc:
         return [f"Unable to read manifest/checksums: {exc}"]
     if not isinstance(manifest, dict):
         return ["Manifest root must be a JSON object"]
@@ -184,6 +203,7 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
         errors.append("Unsupported manifest schema version")
 
     expected: dict[str, str] = {}
+    actual_sizes: dict[str, int] = {}
     for line_number, line in enumerate(checksum_text.splitlines(), start=1):
         try:
             digest, relative = line.split("  ", 1)
@@ -204,7 +224,8 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
                     raise EvidenceStoreError(
                         f"Symbolic link in evidence path: {relative}"
                     )
-            actual, _ = _hash_file(target)
+            actual, actual_size = _hash_file(target)
+            actual_sizes[relative] = actual_size
         except EvidenceStoreError as exc:
             errors.append(str(exc))
             continue
@@ -229,8 +250,17 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
             manifest_paths.add(relative)
             if expected.get(relative) != digest:
                 errors.append(f"Manifest/checksum disagreement: {relative}")
+            if record.get("size_bytes") != actual_sizes.get(relative):
+                errors.append(f"Manifest size disagreement: {relative}")
         if manifest_paths != set(expected) - {"manifest.json"}:
             errors.append("Manifest file list does not match checksummed payload files")
+        if manifest.get("file_count") != len(manifest_files):
+            errors.append("Manifest file_count does not match file records")
+        expected_total = sum(
+            actual_sizes.get(relative, 0) for relative in manifest_paths
+        )
+        if manifest.get("total_size_bytes") != expected_total:
+            errors.append("Manifest total_size_bytes does not match payload files")
 
     if "manifest.json" not in expected:
         errors.append("Manifest checksum is missing")
