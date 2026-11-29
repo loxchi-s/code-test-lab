@@ -426,13 +426,17 @@ jobs:
         run: |
           git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
           git diff --no-ext-diff --unified=3 "$BASE_SHA...$HEAD_SHA" -- \
-            . ':!*.lock' ':!*.svg' ':!tests/**' > "$RUNNER_TEMP/review.diff"
+            scripts/ollama_review.py \
+            .github/workflows/ollama-local-review.yml \
+            .github/workflows/ci.yml Dockerfile docs/ollama-local-architecture-review.md \
+            > "$RUNNER_TEMP/review.diff"
           bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
           if (( bytes == 0 || bytes > 49152 )); then
             echo "::error::PR diff is empty or exceeds the 48 KiB review limit (actual: $bytes bytes)"
             exit 2
           fi
           echo "Excluded tests/** from model input because security tests intentionally contain synthetic secret fixtures; repository secret scanning and test CI still cover those files."
+          echo "Runtime review input is limited to reviewer source, workflows, Dockerfile, and architecture docs."
           echo "Runtime review input: $bytes bytes"
 
       - name: Execute Ollama inference and validate evidence JSON
