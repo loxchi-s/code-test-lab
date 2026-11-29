@@ -19,3 +19,4 @@
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 - [Docker documentation](https://docs.docker.com/)
 - [pytest documentation](https://docs.pytest.org/)
+- [Execution evidence artifact format](docs/evidence-artifacts.md)
