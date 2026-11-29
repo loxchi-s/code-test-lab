@@ -70,8 +70,13 @@ def test_load_diff_rejects_oversized_input(tmp_path: Path) -> None:
     [
         "ghp_" + "A" * 36,
         "AKIA" + "A" * 16,
+        "ASIA" + "A" * 16,
+        "AIza" + "A" * 35,
+        "xoxb-" + "A" * 24,
+        "eyJ" + "A" * 12 + "." + "B" * 12 + "." + "C" * 12,
         "-----BEGIN PRIVATE KEY-----",
         'api_key = "' + "x" * 20 + '"',
+        'password = "' + "x" * 20 + '"',
     ],
 )
 def test_secret_scanner_rejects_known_secret_patterns(tmp_path: Path, secret: str) -> None:
@@ -82,8 +87,6 @@ def test_secret_scanner_rejects_known_secret_patterns(tmp_path: Path, secret: st
     )
     with pytest.raises(ValueError, match="secret-like"):
         MODULE.load_diff(diff)
-
-
 def test_validate_findings_rejects_unmodified_file_reference() -> None:
     with pytest.raises(ValueError, match="outside the changed-file set"):
         MODULE.validate_findings(
@@ -145,6 +148,8 @@ def test_local_host_accepts_loopback_endpoint() -> None:
 def test_redirect_handler_refuses_redirect() -> None:
     handler = MODULE.RejectRedirectHandler()
     assert handler.redirect_request(None, None, 302, "Found", {}, "http://example.com") is None
+
+
 def test_ollama_runtime_archive_is_version_pinned_and_checksum_verified() -> None:
     workflow = SCRIPT.parents[1] / ".github" / "workflows" / "ollama-local-review.yml"
     content = workflow.read_text(encoding="utf-8")
