@@ -208,7 +208,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "prompt": prompt,
         "stream": False,
         "format": JSON_SCHEMA,
-        "options": {"temperature": 0, "num_ctx": 16384, "num_predict": 2048},
+        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 1024, "num_thread": 4},
     }
     request = Request(  # noqa: S310 - URL is validated as loopback-only above
         f"{local_host}/api/generate",
