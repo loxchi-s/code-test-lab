@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-MAX_DIFF_BYTES = 6_144
+MAX_DIFF_BYTES = 49_152
 MAX_RESPONSE_BYTES = 1_048_576
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
 SEVERITIES = {"critical", "high", "medium", "low", "info"}
@@ -182,7 +182,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "prompt": prompt,
         "stream": False,
         "format": JSON_SCHEMA,
-        "options": {"temperature": 0, "num_ctx": 8192},
+        "options": {"temperature": 0, "num_ctx": 32768},
     }
     request = Request(  # noqa: S310 - URL is validated as loopback-only above
         f"{local_host}/api/generate",
