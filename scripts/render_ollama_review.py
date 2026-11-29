@@ -37,9 +37,15 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
     for finding in findings:
         if not isinstance(finding, dict) or set(finding) != FINDING_FIELDS:
             raise ValueError("Finding does not match the validated finding schema")
-        if not isinstance(finding["severity"], str) or finding["severity"] not in SEVERITY_LEVELS:
+        if (
+            not isinstance(finding["severity"], str)
+            or finding["severity"] not in SEVERITY_LEVELS
+        ):
             raise ValueError("Finding has an unsupported severity")
-        if not isinstance(finding["category"], str) or finding["category"] not in CATEGORIES:
+        if (
+            not isinstance(finding["category"], str)
+            or finding["category"] not in CATEGORIES
+        ):
             raise ValueError("Finding has an unsupported category")
         if not isinstance(finding["file"], str) or not finding["file"]:
             raise ValueError("Finding file path is invalid")
@@ -69,14 +75,16 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
 def _escape(value: str) -> str:
     return (
         html.escape(value, quote=False)
-        .replace("\\r", " ")
-        .replace("\\n", " ")
+        .replace("\r", " ")
+        .replace("\n", " ")
         .replace("|", "&#124;")
     )
 
 
 def _code_span(value: str) -> str:
-    return "`" + _escape(value).replace("`", "&#96;") + "`"
+    escaped = html.escape(value, quote=False).replace("`", "&#96;")
+    escaped = escaped.replace("\r", " ").replace("\n", " ")
+    return "`" + escaped + "`"
 
 
 def _fenced(value: str) -> str:
@@ -141,7 +149,10 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
         "id": f"architecture/{category}",
         "name": f"Architecture {category.title()}",
         "shortDescription": {"text": f"Architecture review: {category}"},
-        "helpUri": "https://github.com/loxchi-s/code-test-lab/blob/main/docs/ollama-local-architecture-review.md",
+        "helpUri": (
+            "https://github.com/loxchi-s/code-test-lab/blob/main/"
+            "docs/ollama-local-architecture-review.md"
+        ),
     } for category in categories]
     results = [{
         "ruleId": f"architecture/{item['category']}",
@@ -176,7 +187,9 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
                 "model": report["model"],
                 "rejectedFindings": report["rejected_findings"],
                 "rejectionReasons": report.get("rejection_reasons", {}),
-                "reviewStatus": "inconclusive" if report["rejected_findings"] else "advisory",
+                "reviewStatus": (
+                    "inconclusive" if report["rejected_findings"] else "advisory"
+                ),
             },
         }],
     }
