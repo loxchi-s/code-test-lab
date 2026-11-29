@@ -102,7 +102,7 @@ def test_validate_findings_reports_rejection_reason_counts() -> None:
 def test_load_diff_rejects_deletion_only_changes(tmp_path: Path) -> None:
     diff = tmp_path / "deletion.diff"
     diff.write_text(
-        "\\n".join([
+        chr(10).join([
             "diff --git a/src/domain.py b/src/domain.py",
             "--- a/src/domain.py",
             "+++ b/src/domain.py",
