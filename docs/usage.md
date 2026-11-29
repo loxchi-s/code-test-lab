@@ -53,9 +53,9 @@ Build the image only from a trusted checkout:
 
 ```bash
 docker build --tag code-test-lab:local .
-python -m code_test_lab.isolation \
-  --policy config/test-policy.yml \
-  --image code-test-lab:local \
+python -m code_test_lab.isolation \\
+  --policy config/test-policy.yml \\
+  --image code-test-lab:local \\
   -- python -m pytest -q
 ```
 
@@ -106,3 +106,23 @@ The workflow removes its containers and unmounts the tmpfs workspace on completi
 - **CodeQL** performs static security analysis.
 
 A passing workflow validates only the checks it executes. It does not prove interactive ChatGPT Sandbox connectivity, the absence of all vulnerabilities, or every production security property. Unit tests must remain runnable without a database or network.
+
+## GitHub Codespaces (development only)
+
+The `.devcontainer/devcontainer.json` file provides a Python 3.12 development environment for
+editing, debugging, and running ordinary unit tests. Create a Codespace from the repository's
+**Code → Codespaces** menu and select the branch you want to work on. The environment installs
+the repository's `.[dev]` dependencies during setup.
+
+Codespaces is a development environment, not the untrusted-code sandbox and not a GitHub Actions
+runner. Do not use it to execute code from untrusted external repositories or untrusted
+branches, including unreviewed pull-request branches, or to replace the restricted container
+workflow. This configuration does not enable Docker-in-Docker; use GitHub Actions for
+the authoritative sandbox and CI checks.
+
+Cost controls:
+- No Codespaces Prebuild configuration or Prebuild workflow is enabled by this repository.
+- Stop a Codespace when you are not actively using it to stop ongoing compute usage.
+- Delete Codespaces that are no longer needed to release their retained storage.
+- Compute and storage charges depend on the account's included quota and current GitHub pricing.
+  Check the account's Codespaces usage and spending limit before creating or resizing a Codespace.
