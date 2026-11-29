@@ -32,6 +32,24 @@ def _report(**overrides: object) -> dict[str, object]:
         "rejection_reasons": {},
     }
     report.update(overrides)
+    if "assessments" not in overrides:
+        findings = report["findings"]
+        finding_categories = {
+            item["category"] for item in findings if isinstance(item, dict)
+        }
+        categories = sorted(MODULE.CATEGORIES)
+        report["assessments"] = [
+            {
+                "category": category,
+                "status": (
+                    "candidate_reported"
+                    if category in finding_categories
+                    else "no_candidate"
+                ),
+                "summary": "Inspected the changed code for this architecture dimension.",
+            }
+            for category in categories
+        ]
     return report
 
 
@@ -60,6 +78,8 @@ def test_markdown_marks_rejected_candidates_as_inconclusive() -> None:
     assert "**Source-line-anchored model candidates:** 0" in markdown
     assert "does not verify the model's rationale" in markdown
     assert "**Rejected model candidates:** 5" in markdown
+    assert "Model-declared category coverage" in markdown
+    assert "Coverage is self-reported by the model" in markdown
     assert "- evidence_mismatch: 2" in markdown
     assert "- unknown_file: 3" in markdown
     assert "not evidence that the reviewed code is safe" in markdown
@@ -126,3 +146,25 @@ def test_renderer_rejects_mismatched_rejection_diagnostics() -> None:
             rejected_findings=2,
             rejection_reasons={"unknown_file": 1},
         ))
+
+
+def test_renderer_rejects_missing_architecture_dimension() -> None:
+    report = _report()
+    report["assessments"] = report["assessments"][:-1]
+    with pytest.raises(ValueError, match="all five"):
+        MODULE.render_markdown(report)
+
+
+def test_renderer_rejects_duplicate_architecture_dimension() -> None:
+    report = _report()
+    assessments = report["assessments"]
+    assert isinstance(assessments, list)
+    assessments[-1] = dict(assessments[0])
+    with pytest.raises(ValueError, match="duplicate"):
+        MODULE.render_sarif(report)
+
+
+def test_renderer_exposes_model_declared_coverage_in_sarif() -> None:
+    run = MODULE.render_sarif(_report())["runs"][0]
+    assert run["properties"]["coverageStatus"] == "model_declared_unverified"
+    assert len(run["properties"]["categoryAssessments"]) == 5
