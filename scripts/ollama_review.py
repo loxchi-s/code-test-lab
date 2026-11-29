@@ -186,7 +186,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "prompt": prompt,
         "stream": False,
         "format": JSON_SCHEMA,
-        "options": {"temperature": 0, "num_ctx": 16384, "num_predict": 1024},
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 512},
     }
     request = Request(  # noqa: S310 - URL is validated as loopback-only above
         f"{local_host}/api/generate",
@@ -195,7 +195,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         method="POST",
     )
     opener = build_opener(ProxyHandler({}), RejectRedirectHandler())
-    with opener.open(request, timeout=240) as response:
+    with opener.open(request, timeout=600) as response:
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError("Ollama response exceeds the 1 MiB limit")
