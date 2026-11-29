@@ -248,7 +248,9 @@ def validate_findings(
         if (
             not isinstance(assessment, dict)
             or set(assessment) != {"category", "status", "summary"}
+            or not isinstance(assessment.get("category"), str)
             or assessment.get("category") not in CATEGORIES
+            or not isinstance(assessment.get("status"), str)
             or assessment.get("status") not in {"candidate_reported", "no_candidate"}
             or not isinstance(assessment.get("summary"), str)
             or not assessment["summary"].strip()
