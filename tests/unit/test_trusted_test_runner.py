@@ -268,16 +268,18 @@ def test_pytest_native_xfail_strictness_respects_explicit_marker(
     tmp_path: Path,
 ) -> None:
     test_file = tmp_path / "test_xfail_semantics.py"
-    test_file.write_text(
-        "import pytest\\n"
-        "@pytest.mark.xfail(reason='explicit non-strict', strict=False)\\n"
-        "def test_intentional_non_strict_xpass():\\n"
-        "    assert True\\n"
-        "@pytest.mark.xfail(reason='strict regression', strict=True)\\n"
-        "def test_strict_xpass_is_failure():\\n"
-        "    assert True\\n",
-        encoding="utf-8",
+    fixture = (
+        "import pytest\n"
+        "@pytest.mark.xfail(reason='explicit non-strict', strict=False)\n"
+        "def test_intentional_non_strict_xpass():\n"
+        "    assert True\n"
+        "@pytest.mark.xfail(reason='strict regression', strict=True)\n"
+        "def test_strict_xpass_is_failure():\n"
+        "    assert True\n"
     )
+    assert "\\n" not in fixture
+    assert "\n" in fixture
+    test_file.write_text(fixture, encoding="utf-8")
 
     result = subprocess.run(
         [

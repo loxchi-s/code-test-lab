@@ -8,8 +8,9 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[2] / "src" / "code_test_lab"
 PACKAGE_NAME = "code_test_lab"
 
-# Policy and Docker are lower-level modules; CLI orchestration may depend on them.
+# Pure execution policy and adapters must not depend on orchestration.
 FORBIDDEN_DEPENDENCIES = {
+    "execution_policy": {"policy", "cli", "docker", "isolation", "target_preparation"},
     "policy": {"cli", "docker", "isolation", "target_preparation"},
     "docker": {"cli", "policy", "isolation", "target_preparation"},
     "cli": {"isolation", "target_preparation"},
@@ -144,3 +145,22 @@ def test_absolute_package_root_wildcard_import_points_to_initializer(tmp_path: P
     sample = tmp_path / "wildcard_import.py"
     sample.write_text("from code_test_lab import *\n", encoding="utf-8")
     assert _internal_imports(sample) == {"__init__"}
+
+
+def test_execution_policy_has_no_io_or_yaml_dependencies() -> None:
+    """Keep policy rules independent from filesystem and YAML adapters."""
+    path = PACKAGE_ROOT / "execution_policy.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    forbidden = {"pathlib", "yaml", "os", "subprocess"}
+    imports = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
+    imports.update(
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    )
+    assert not (imports & forbidden), sorted(imports & forbidden)

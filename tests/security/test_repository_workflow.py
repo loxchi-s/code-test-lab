@@ -480,3 +480,27 @@ def test_ci_scans_full_image_sbom_and_pypi_inventory() -> None:
     assert "steps.image-sbom.outcome == 'success'" in full_scan["if"]
     assert "steps.install-grype.outcome == 'success'" in full_scan["if"]
 
+
+
+def test_ci_has_standard_windows_tests_and_concurrency() -> None:
+    workflow = yaml.load(
+        CI_WORKFLOW_PATH.read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,  # noqa: S506
+    )
+    assert workflow["concurrency"]["cancel-in-progress"] == "true"
+    assert "github.event.pull_request.number || github.ref" in workflow["concurrency"]["group"]
+    windows = workflow["jobs"]["windows-unit"]
+    assert windows["runs-on"] == "windows-latest"
+    assert windows["timeout-minutes"] == "20"
+    assert any("actions/setup-python@" in step.get("uses", "") for step in windows["steps"])
+    test_step = next(
+        step for step in windows["steps"]
+        if step.get("name") == "Run cross-platform metadata and filesystem tests"
+    )
+    assert "tests/unit/test_target_preparation.py" in test_step["run"]
+
+
+def test_external_e2e_remains_manual_and_does_not_cancel_active_runs() -> None:
+    workflow = _workflow()
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    assert workflow["concurrency"]["cancel-in-progress"] == "false"

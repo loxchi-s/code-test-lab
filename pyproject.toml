@@ -81,7 +81,19 @@ skips = []
 root_package = "code_test_lab"
 
 [[tool.importlinter.contracts]]
-name = "Policy must not depend on adapters or orchestration"
+name = "Domain execution policy must not depend on adapters"
+type = "forbidden"
+source_modules = ["code_test_lab.execution_policy"]
+forbidden_modules = [
+  "code_test_lab.policy",
+  "code_test_lab.cli",
+  "code_test_lab.docker",
+  "code_test_lab.isolation",
+  "code_test_lab.target_preparation",
+]
+
+[[tool.importlinter.contracts]]
+name = "Policy loader must not depend on orchestration"
 type = "forbidden"
 source_modules = ["code_test_lab.policy"]
 forbidden_modules = [
