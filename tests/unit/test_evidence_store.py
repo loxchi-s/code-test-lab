@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import io
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ from code_test_lab.evidence_store import (
     EvidenceStoreError,
     capture_stream,
     create_evidence_bundle,
+    main,
     verify_evidence_bundle,
 )
 
@@ -86,3 +88,90 @@ def test_capture_stream_bounds_saved_log_but_forwards_full_output(
     assert output.read_bytes() == b"01234"
     assert forwarded.getvalue() == b"0123456789"
     assert (tmp_path / "target-test.log.truncated").is_file()
+
+
+def test_cli_create_records_allowlisted_metadata_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evidence = tmp_path / "evidence"
+    monkeypatch.setattr(sys, "argv", ["evidence_store", "create", "--output", str(evidence)])
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repository")
+    monkeypatch.setenv("GITHUB_RUN_ID", "456")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    monkeypatch.setenv("TARGET_REPOSITORY", "pytest-dev/pytest")
+    monkeypatch.setenv("TARGET_REF", "main")
+    monkeypatch.setenv("TARGET_SHA", "b" * 40)
+    monkeypatch.setenv("SECRET_VALUE", "must-not-be-collected")
+
+    assert main() == 0
+
+    execution = json.loads((evidence / "execution.json").read_text(encoding="utf-8"))
+    assert execution["metadata"]["run"]["id"] == "456"
+    assert execution["metadata"]["source"]["target_sha"] == "b" * 40
+    assert "SECRET_VALUE" not in json.dumps(execution)
+
+
+def test_cli_verify_returns_success_then_failure_after_tampering(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    log = evidence / "target-test.log"
+    log.write_text("test output\n", encoding="utf-8")
+    create_evidence_bundle(evidence, {"run": {"id": "789"}})
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["evidence_store", "verify", "--evidence-dir", str(evidence)],
+    )
+
+    assert main() == 0
+    log.write_text("modified output\n", encoding="utf-8")
+    assert main() == 1
+
+
+def test_cli_capture_forwards_and_bounds_stream(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = io.BytesIO(b"abcdefgh")
+    forwarded = io.BytesIO()
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=source))
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=forwarded))
+    output = tmp_path / "capture.log"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["evidence_store", "capture", "--output", str(output), "--max-bytes", "4"],
+    )
+
+    assert main() == 0
+    assert output.read_bytes() == b"abcd"
+    assert forwarded.getvalue() == b"abcdefgh"
+    assert output.with_name("capture.log.truncated").is_file()
+
+
+def test_cli_capture_rejects_invalid_size_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["evidence_store", "capture", "--output", str(tmp_path / "capture.log"), "--max-bytes", "0"],
+    )
+    assert main() == 2
+
+
+def test_verification_detects_unchecksummed_extra_file(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    create_evidence_bundle(evidence, {"run": {"id": "extra"}})
+    (evidence / "injected.log").write_text("extra\n", encoding="utf-8")
+    assert any(
+        "unchecksummed files" in error
+        for error in verify_evidence_bundle(evidence)
+    )
