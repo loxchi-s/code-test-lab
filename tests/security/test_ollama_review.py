@@ -35,7 +35,7 @@ def test_load_diff_rejects_secret_like_content(tmp_path: Path) -> None:
     key_name = "api" + "_key"
     secret_value = "abcdefghijklmnop" + "1234"
     diff.write_text(
-        f"+++ b/config.py\\n+{key_name}='{secret_value}'\\n",
+        f"+++ b/config.py\n+{key_name}='{secret_value}'\n",
         encoding="utf-8",
     )
 
