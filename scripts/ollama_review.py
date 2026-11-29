@@ -130,8 +130,6 @@ def load_diff(path: Path) -> tuple[str, dict[str, dict[int, str]]]:
 
 def build_prompt(diff: str) -> str:
     allowed_paths = sorted(extract_added_lines(diff))
-    if not allowed_paths:
-        raise ValueError("Diff contains no supported changed paths")
     return (
         "You are a read-only software architecture reviewer. Review only the supplied diff. "
         "Evaluate Modularity, Boundaries, Coupling, Cohesion, and Testability. "
