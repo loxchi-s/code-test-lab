@@ -837,6 +837,9 @@ def test_workflow_security_scans_are_independent_and_cover_merge_history() -> No
         )
         in command_tokens
     )
+    assert any(
+        token.startswith("--log-opts=--all ") for token in command_tokens
+    )
 
     actionlint_install = next(
         step for step in jobs["actionlint"]["steps"]
