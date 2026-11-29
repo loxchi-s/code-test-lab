@@ -94,8 +94,8 @@ jobs:
             echo "::error::No diff found"
             exit 2
           fi
-          if (( bytes > 6144 )); then
-            echo "::error::Diff exceeds the 6 KiB review limit"
+          if (( bytes > 49152 )); then
+            echo "::error::Diff exceeds the 48 KiB review limit"
             exit 2
           fi
 
