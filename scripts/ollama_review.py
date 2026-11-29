@@ -346,7 +346,7 @@ def main() -> int:
         result, changed_paths, rejection_reasons
     )
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "model": model,
         "review_type": "experimental_non_blocking",
         "findings": findings,
