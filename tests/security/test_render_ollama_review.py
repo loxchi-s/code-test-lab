@@ -35,13 +35,16 @@ def _report(**overrides: object) -> dict[str, object]:
     return report
 
 
-def test_sarif_uses_standard_schema_and_maps_severity() -> None:
+def test_sarif_uses_note_level_for_unverified_model_candidates() -> None:
     sarif = MODULE.render_sarif(_report())
     assert sarif["version"] == "2.1.0"
     run = sarif["runs"][0]
     assert run["tool"]["driver"]["name"] == "Ollama Local Architecture Review"
     assert run["results"][0]["ruleId"] == "architecture/boundaries"
-    assert run["results"][0]["level"] == "error"
+    assert run["results"][0]["level"] == "note"
+    assert run["results"][0]["properties"]["modelSeverity"] == "high"
+    assert run["results"][0]["properties"]["candidateStatus"] == "unverified"
+    assert run["properties"]["reviewStatus"] == "human_review_required"
     location = run["results"][0]["locations"][0]["physicalLocation"]
     assert location["artifactLocation"]["uri"] == "src/domain%20layer.py"
     assert location["region"]["startLine"] == 12
@@ -53,12 +56,21 @@ def test_markdown_marks_rejected_candidates_as_inconclusive() -> None:
         rejected_findings=5,
         rejection_reasons={"unknown_file": 3, "evidence_mismatch": 2},
     ))
-    assert "**Status:** INCONCLUSIVE" in markdown
+    assert "**Status:** HUMAN REVIEW REQUIRED" in markdown
+    assert "**Source-line-anchored model candidates:** 0" in markdown
+    assert "does not verify the model's rationale" in markdown
     assert "**Rejected model candidates:** 5" in markdown
     assert "- evidence_mismatch: 2" in markdown
     assert "- unknown_file: 3" in markdown
     assert "not evidence that the reviewed code is safe" in markdown
-    assert "failed deterministic evidence validation" in markdown
+    assert "failed source-location validation" in markdown
+
+
+def test_markdown_never_labels_model_severity_as_confirmed() -> None:
+    markdown = MODULE.render_markdown(_report())
+    assert "MODEL SEVERITY: HIGH — UNVERIFIED" in markdown
+    assert "not proof of a defect" in markdown
+    assert "not confirmed defects" in markdown
 
 
 def test_markdown_escapes_untrusted_model_markup() -> None:
