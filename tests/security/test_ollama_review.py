@@ -33,7 +33,7 @@ def test_load_diff_extracts_changed_paths(tmp_path: Path) -> None:
 def test_load_diff_rejects_secret_like_content(tmp_path: Path) -> None:
     diff = tmp_path / "secret.diff"
     key_name = "api" + "_key"
-    secret_value = "example" * 3
+    secret_value = "a" * 20
     diff.write_text(
         f"+++ b/config.py\n+{key_name}='{secret_value}'\n",
         encoding="utf-8",
