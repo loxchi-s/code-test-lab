@@ -39,7 +39,7 @@ A model candidate must include severity, category, title, changed file, positive
 
 ## Running manually
 
-GitHub only exposes `workflow_dispatch` for workflows that exist on the repository's default branch. This PR targets `feat/evidence-artifact-store`, so the workflow cannot be dispatched until the workflow definition is also present on `main`. A companion change adds that entry point to the default branch.
+GitHub only exposes `workflow_dispatch` for workflows that exist on the repository's default branch. The workflow file is not currently present on `main`, so this PR's workflow cannot yet be dispatched from the Actions UI. It must first be added to the default branch through a separate reviewed change.
 
 After that change is available:
 
