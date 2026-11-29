@@ -86,6 +86,34 @@ def test_secret_scanner_rejects_known_secret_patterns(tmp_path: Path, secret: st
     )
     with pytest.raises(ValueError, match="secret-like"):
         MODULE.load_diff(diff)
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("title", "x" * 121),
+        ("file", "x" * 501),
+        ("rationale", "x" * 401),
+        ("recommendation", "x" * 401),
+    ],
+)
+def test_validate_findings_rejects_oversized_text_fields(
+    field: str, value: str
+) -> None:
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [_finding(**{field: value})]},
+        {"src/domain.py": {12: "from database import Session"}},
+    )
+    assert findings == []
+    assert rejected == 1
+
+
+def test_validate_findings_enforces_schema_finding_limit() -> None:
+    with pytest.raises(ValueError, match="more than 5 findings"):
+        MODULE.validate_findings(
+            {"findings": [_finding() for _ in range(MODULE.MAX_FINDINGS + 1)]},
+            {"src/domain.py": {12: "from database import Session"}},
+        )
+
+
 def test_validate_findings_reports_rejection_reason_counts() -> None:
     reasons: dict[str, int] = {}
     findings, rejected = MODULE.validate_findings(
