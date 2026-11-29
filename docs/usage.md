@@ -4,7 +4,7 @@
 
 - Python 3.12+
 - Git
-- Docker for the local policy-driven container runner
+- Docker for the local policy-driven container runner and GitHub Actions sandbox jobs
 - Optional: uv
 - Runtime dependency: PyYAML
 - Development dependencies: pytest, pytest-cov, Ruff, mypy, pip-audit, Bandit, and types-PyYAML
@@ -53,47 +53,59 @@ Build the image only from a trusted checkout:
 
 ```bash
 docker build --tag code-test-lab:local .
-python -m code_test_lab.isolation \
-  --policy config/test-policy.yml \
-  --image code-test-lab:local \
+python -m code_test_lab.isolation \\
+  --policy config/test-policy.yml \\
+  --image code-test-lab:local \\
   -- python -m pytest -q
 ```
 
-For untrusted checkouts, use a disposable builder with no proxy credentials or sensitive host mounts. The runner uses the checked-in `config/test-policy.yml` policy and passes arguments directly without a shell. If forced container cleanup cannot be confirmed after a timeout, it returns exit code `125`; inspect the original Docker daemon before retrying. A confirmed timeout cleanup returns `124`.
+For untrusted checkouts, use a disposable builder with no proxy credentials or sensitive host mounts. The runner uses `config/test-policy.yml` and passes arguments directly without a shell. If forced container cleanup cannot be confirmed after a timeout, it returns exit code `125`; inspect the original Docker daemon before retrying. A confirmed timeout cleanup returns `124`.
 
 ## Test another public Python repository
 
 Use **Actions → Python Repository Sandbox → Run workflow**.
 
-Prerequisites:
+### Dispatch inputs
 
-- The workflow must exist on the default branch before GitHub exposes **Run workflow**.
-- The Actions branch selector chooses the workflow definition; its `ref` input independently selects the target repository revision.
+- The workflow file must exist on the repository's default branch before GitHub exposes **Run workflow**.
+- The Actions branch selector chooses the branch containing the workflow definition; the `ref` input independently selects the target repository revision.
 - Only public target repositories are accepted.
-- The current harness image provides Python 3.12 and pytest. Target-specific dependencies are not installed.
+- Enter the target as `owner/repository` and select a branch, tag, or commit in `ref` (default: `main`).
 
-Enter the target as `owner/repository`, select a branch, tag, or commit in `ref`, and dispatch the workflow. It checks out the harness and target separately, builds the harness image from the harness directory, mounts the target read-only, and runs pytest in the restricted container. The target Dockerfile is not executed, and the target container receives no network access, GitHub token, or repository secrets.
+### Preparation and execution contract
 
-The manual workflow is separate from normal pull-request CI. Keep the default branch protected and review workflow changes because workflow definitions are part of the repository's trust boundary.
+The workflow checks out the harness and target repository separately and builds the trusted harness image from the harness checkout only. It creates a size-bounded 2 GiB host tmpfs workspace and copies the target source into that workspace from a restricted container. The original target checkout remains read-only.
 
-## Execution and security model
+Dependency installation occurs in a **network-enabled preparation container** with no GitHub credentials, repository secrets, or Docker socket. Its root filesystem is read-only, it runs as a non-root user with dropped capabilities and no-new-privileges, and CPU, memory, process count, logs, workspace size, and execution time are bounded. The **15-minute dependency-preparation timeout** applies to this stage.
 
-- GitHub Actions is the repeatable CI authority; the interactive ChatGPT Sandbox and GitHub-hosted runner are separate environments.
-- Treat repository code and pull-request changes as untrusted.
-- CI uses restricted containers, read-only mounts, non-root execution, bounded resources, and no network for test workloads.
-- Never expose GitHub credentials or secrets to test containers.
-- Unit tests must remain runnable without a database or network.
-- A green workflow validates only the checks it executes; it does not prove interactive Sandbox connectivity or every production security property.
+The target must provide static PEP 621 `project.dependencies` and a static `project.optional-dependencies.dev` extra containing pytest, unless the target distribution itself is pytest. Dependency distributions must be available as wheels. The preparation adapter writes the declared dependencies and `dev` extra to a requirements file, then installs them using `--requirement /tmp/target-requirements.txt`. Target build backends and package installation scripts are untrusted and execute only inside this restricted preparation container.
+
+After dependency resolution, the workflow removes a resolver-installed copy of the target distribution when present, then installs the target source with `--no-deps --editable .`. This preserves the resolver-compatible seed version for projects whose development extra constrains their own package version. Dynamic version support covers setuptools-scm and hatch-vcs; other VCS version providers and dynamic PEP 621 dependencies are outside the current contract.
+
+A separate **trusted metadata-only container** reads the original target `pyproject.toml` to identify the target distribution. It has no network and does not execute target code. The test stage uses a separate **trusted test runner** and a read-only mount of the original target checkout. Prepared dependencies are mounted read-only as well.
+
+The test container runs with `--network none`, no credentials, no Docker socket, non-root UID, dropped capabilities, no-new-privileges, bounded CPU/memory/PIDs, and a 20-minute timeout. Pytest plugin auto-loading is enabled for the target suite; plugins execute only inside this restricted networkless container. When the target distribution itself is pytest, the runner imports pytest from the target source tree. That mode exercises pytest's own suite but is not an independent validation of pytest's test runner.
+
+The workflow removes its containers and unmounts the tmpfs workspace on completion or failure. A passing run means only that the selected target's test suite exited successfully under this harness; it is not an independent proof of the target's correctness or a security certification.
+
+### Security boundaries
+
+- Dependency preparation is the only network-enabled execution stage; test execution has no network.
+- The target Dockerfile is not built or executed by the workflow.
+- Target code is never executed on the GitHub Actions host.
+- GitHub credentials and repository secrets are not passed to either container.
+- The manual workflow is separate from normal pull-request CI.
+- Protect the default branch and review workflow changes because workflow definitions are part of the repository's trust boundary.
 
 ## Pull request security gates
 
-The pull-request workflow requires these additional checks:
+- **Test Coverage Gate** requires at least 80% combined line and branch coverage.
+- **Dependency Review** evaluates dependency changes for vulnerability severity.
+- **OS Package Vulnerability Scan** generates and scans the complete container image SBOM; High and Critical image findings block the check, while lower-severity findings remain visible.
+- **Workflow Security** audits GitHub Actions configuration and scans for secrets.
+- **CodeQL** performs static security analysis.
 
-- **OS Package Vulnerability Scan**: generates a complete container SBOM, verifies that supported OS package components are present (APK, Debian, RPM, ALPM, or Portage), and scans the full image inventory with Grype; High and Critical findings block the check.
-- **Dependency Review**: reviews dependency changes for High and Critical vulnerabilities. Enable **Settings → Advanced Security → Dependency graph** for this public repository.
-- **Test Coverage Gate**: runs tests in the restricted container and requires at least 80% combined line and branch coverage.
-
-These checks report only the properties they measure. A passing workflow is not a complete security certification.
+A passing workflow validates only the checks it executes. It does not prove interactive ChatGPT Sandbox connectivity, the absence of all vulnerabilities, or every production security property. Unit tests must remain runnable without a database or network.
 
 ## GitHub Codespaces (development only)
 
