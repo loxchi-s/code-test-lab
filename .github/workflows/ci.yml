@@ -459,7 +459,12 @@ jobs:
           assert report["review_type"] == "experimental_non_blocking"
           assert isinstance(report["findings"], list)
           assert len(report["findings"]) <= 100
-          print(f"Validated runtime report: {len(report['findings'])} finding(s)")
+          assert isinstance(report["rejected_findings"], int)
+          assert 0 <= report["rejected_findings"] <= 100
+          print(
+              f"Validated runtime report: {len(report['findings'])} accepted, "
+              f"{report['rejected_findings']} rejected finding(s)"
+          )
           PY
 
       - name: Upload runtime evidence and server log
