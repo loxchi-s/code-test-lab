@@ -65,7 +65,7 @@ jobs:
             python -m pytest -q -p no:cacheprovider
             python -m compileall -q src scripts
             python scripts/architecture_analyzer.py src
-            mypy --cache-dir=/tmp/mypy_cache src scripts/ollama_review.py scripts/render_ollama_review.py
+            mypy --cache-dir=/tmp/mypy_cache src scripts/ollama_review.py scripts/render_ollama_review.py scripts/architecture_analyzer.py
             bandit -r src scripts'
 
       - name: Smoke test restricted Python repository sandbox
