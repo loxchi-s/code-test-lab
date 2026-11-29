@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import io
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,7 +48,7 @@ def test_creation_rejects_symbolic_link_files(tmp_path: Path) -> None:
         (evidence / "linked.log").symlink_to(outside)
     except (NotImplementedError, OSError):
         pytest.skip("Symbolic links are unavailable on this platform")
-    with pytest.raises(EvidenceStoreError, match="Symbolic-link|regular file"):
+    with pytest.raises(EvidenceStoreError, match=r"Symbolic-link|regular file"):
         create_evidence_bundle(evidence, {})
 
 
@@ -161,7 +161,10 @@ def test_cli_capture_rejects_invalid_size_limit(
     monkeypatch.setattr(
         sys,
         "argv",
-        ["evidence_store", "capture", "--output", str(tmp_path / "capture.log"), "--max-bytes", "0"],
+        [
+            "evidence_store", "capture", "--output", str(tmp_path / "capture.log"),
+            "--max-bytes", "0",
+        ],
     )
     assert main() == 2
 
