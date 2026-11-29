@@ -109,6 +109,13 @@ jobs:
             --report "$RUNNER_TEMP/ollama-review.json" \
             --model "$MODEL"
 
+      - name: Reject truncated Ollama prompt
+        run: |
+          if grep -Fq "truncating input prompt" "$RUNNER_TEMP/ollama.log"; then
+            echo "::error::Ollama truncated the review prompt; refusing incomplete evidence"
+            exit 2
+          fi
+
       - name: Publish review summary
         if: ${{ always() }}
         run: |
