@@ -261,7 +261,7 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "MAX_DIFF_BYTES = 49_152" in script_content
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
-    assert '"num_ctx": 8192, "num_predict": 2048' in script_content
+    assert '"num_ctx": 16384, "num_predict": 2048' in script_content
     assert '"maxItems": 5' in script_content
     assert '"rationale": {"type": "string", "maxLength": 400}' in script_content
     assert "timeout=600" in script_content
