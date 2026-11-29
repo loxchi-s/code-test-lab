@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render validated Ollama architecture findings as Markdown and SARIF."""
+"""Render unverified Ollama architecture candidates as Markdown and SARIF."""
 
 from __future__ import annotations
 
@@ -97,18 +97,20 @@ def _fenced(value: str) -> str:
 def render_markdown(report: dict[str, Any]) -> str:
     findings = _validate_report(report)
     rejected = report["rejected_findings"]
-    status = "INCONCLUSIVE" if rejected else "ADVISORY"
     lines = [
         "# Ollama Architecture Review", "",
-        f"**Status:** {status}",
+        "**Status:** HUMAN REVIEW REQUIRED",
         f"**Model:** {_code_span(report['model'])}",
-        f"**Validated findings:** {len(findings)}",
+        f"**Source-line-anchored model candidates:** {len(findings)}",
         f"**Rejected model candidates:** {rejected}", "",
+        "> The validator checks only that each location is an exact added source line. "
+        "It does not verify the model's rationale, recommendation, category, or severity. "
+        "Every candidate must be independently reviewed by a human; model severity is untrusted.", "",
     ]
     if rejected:
         lines.extend([
-            "> Model candidates failed deterministic evidence validation and were excluded. "
-            "This report is inconclusive and requires human review.", "",
+            "> Some model candidates failed source-location validation and were excluded. "
+            "The remaining candidates are still unverified and require human review.", "",
         ])
         reasons = report.get("rejection_reasons", {})
         if reasons:
@@ -120,23 +122,25 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append("")
     if not findings:
         lines.extend([
-            "No findings passed the evidence validator. This is not evidence that the reviewed "
-            "code is safe or defect-free.", "",
+            "No model candidates passed source-location validation. This is not evidence that the "
+            "reviewed code is safe or defect-free.", "",
         ])
     else:
         lines.extend(["## Findings", ""])
         for index, finding in enumerate(findings, start=1):
             lines.extend([
-                f"### {index}. [{finding['severity'].upper()}] {_escape(finding['title'])}", "",
+                f"### {index}. [MODEL SEVERITY: {finding['severity'].upper()} — UNVERIFIED] "
+                f"{_escape(finding['title'])}", "",
                 f"- Category: {_escape(finding['category'])}",
                 f"- Location: {_code_span(finding['file'])}:{finding['line']}", "",
-                "**Evidence**", "", _fenced(finding["evidence"]), "",
+                "**Added source line (location only; not proof of a defect)**", "",
+                _fenced(finding["evidence"]), "",
                 f"**Rationale:** {_escape(finding['rationale'])}", "",
                 f"**Recommendation:** {_escape(finding['recommendation'])}", "",
             ])
     lines.extend([
         "---", "",
-        "Experimental, non-blocking model review; not merge approval. "
+        "Experimental, non-blocking model candidates; not confirmed defects or merge approval. "
         "Human review and deterministic checks remain authoritative.", "",
     ])
     return "\n".join(lines)
@@ -156,7 +160,7 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
     } for category in categories]
     results = [{
         "ruleId": f"architecture/{item['category']}",
-        "level": SEVERITY_LEVELS[item["severity"]],
+        "level": "note",
         "message": {"text": (
             f"{item['title']}\n\n{item['rationale']}\n\n"
             f"Recommendation: {item['recommendation']}"
@@ -168,7 +172,8 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
             }
         }],
         "properties": {
-            "severity": item["severity"],
+            "modelSeverity": item["severity"],
+            "candidateStatus": "unverified",
             "evidence": item["evidence"],
             "reviewType": "experimental_non_blocking",
         },
@@ -187,9 +192,7 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
                 "model": report["model"],
                 "rejectedFindings": report["rejected_findings"],
                 "rejectionReasons": report.get("rejection_reasons", {}),
-                "reviewStatus": (
-                    "inconclusive" if report["rejected_findings"] else "advisory"
-                ),
+                "reviewStatus": "human_review_required",
             },
         }],
     }
@@ -211,7 +214,7 @@ def main() -> int:
     args.markdown.write_text(markdown, encoding="utf-8")
     args.sarif.write_text(json.dumps(sarif, indent=2) + "\n", encoding="utf-8")
     print(
-        f"Rendered {len(report['findings'])} finding(s) to Markdown and SARIF; "
+        f"Rendered {len(report['findings'])} unverified model candidate(s) to Markdown and SARIF; "
         f"{report['rejected_findings']} candidate(s) rejected"
     )
     return 0
