@@ -241,17 +241,18 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
             if not isinstance(record, dict):
                 errors.append("Manifest contains an invalid file record")
                 continue
-            relative, digest = record.get("path"), record.get("sha256")
-            if not isinstance(relative, str) or not isinstance(digest, str):
+            record_path = record.get("path")
+            record_digest = record.get("sha256")
+            if not isinstance(record_path, str) or not isinstance(record_digest, str):
                 errors.append("Manifest file record is missing path or sha256")
                 continue
-            if relative in manifest_paths:
-                errors.append(f"Duplicate manifest file record: {relative}")
-            manifest_paths.add(relative)
-            if expected.get(relative) != digest:
-                errors.append(f"Manifest/checksum disagreement: {relative}")
-            if record.get("size_bytes") != actual_sizes.get(relative):
-                errors.append(f"Manifest size disagreement: {relative}")
+            if record_path in manifest_paths:
+                errors.append(f"Duplicate manifest file record: {record_path}")
+            manifest_paths.add(record_path)
+            if expected.get(record_path) != record_digest:
+                errors.append(f"Manifest/checksum disagreement: {record_path}")
+            if record.get("size_bytes") != actual_sizes.get(record_path):
+                errors.append(f"Manifest size disagreement: {record_path}")
         if manifest_paths != set(expected) - {"manifest.json"}:
             errors.append("Manifest file list does not match checksummed payload files")
         if manifest.get("file_count") != len(manifest_files):
