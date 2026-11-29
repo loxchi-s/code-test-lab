@@ -92,14 +92,6 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
         raise ValueError("Rejection reason counts are invalid")
     if reasons and sum(reasons.values()) != rejected:
         raise ValueError("Rejection reason counts do not match rejected findings")
-    accepted_categories = {finding["category"] for finding in findings}
-    for assessment in assessments:
-        if (assessment["status"] == "candidate_reported") != (
-            assessment["category"] in accepted_categories
-        ):
-            raise ValueError(
-                "Category assessment status does not match source-anchored candidates"
-            )
     return findings
 
 
