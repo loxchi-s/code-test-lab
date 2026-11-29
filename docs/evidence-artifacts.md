@@ -7,7 +7,8 @@ workflow run and attempt as a GitHub Actions artifact named
 ## Contents
 
 - `execution.json`: allowlisted run, source, stage-outcome, and runner metadata.
-- `target-test.log`: target test execution output, capped at 20 MiB.\n- `target-test.log.truncated`: marker created when the captured log exceeded the cap.
+- `target-test.log`: target test execution output, capped at 20 MiB.
+- `target-test.log.truncated`: marker created when the captured log exceeded the cap.
 - `manifest.json`: schema version, UTC creation time, file sizes, and SHA-256 digests.
 - `checksums.sha256`: SHA-256 checksums for payload files and the manifest.
 
