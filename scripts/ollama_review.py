@@ -15,6 +15,8 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 MAX_DIFF_BYTES = 49_152
 MAX_RESPONSE_BYTES = 1_048_576
+MAX_FINDINGS = 5
+FINDING_TEXT_LIMITS = {"title": 120, "file": 500, "rationale": 400, "recommendation": 400}
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
 SEVERITIES = {"critical", "high", "medium", "low", "info"}
 SECRET_PATTERNS = (
@@ -219,8 +221,8 @@ def validate_findings(
     if set(result) != {"findings"} or not isinstance(result["findings"], list):
         raise ValueError("Review result must contain only a findings array")
     findings = result["findings"]
-    if len(findings) > 100:
-        raise ValueError("Review returned more than 100 findings")
+    if len(findings) > MAX_FINDINGS:
+        raise ValueError(f"Review returned more than {MAX_FINDINGS} findings")
     required = {
         "severity", "category", "title", "file", "line",
         "rationale", "recommendation",
@@ -237,6 +239,12 @@ def validate_findings(
     for item in findings:
         if not isinstance(item, dict) or set(item) != required:
             reject("invalid_shape")
+            continue
+        if any(
+            not isinstance(item[field], str) or len(item[field]) > limit
+            for field, limit in FINDING_TEXT_LIMITS.items()
+        ):
+            reject("field_too_long")
             continue
         if not isinstance(item["severity"], str) or item["severity"] not in SEVERITIES:
             reject("invalid_severity")
