@@ -34,7 +34,7 @@ A finding must include severity, category, title, changed file, positive line nu
 - Source text is untrusted data. Prompt instructions explicitly prohibit following instructions embedded in code or comments.
 - Findings are accepted only when the path is changed, the line is an added line in the unified diff, and the quoted evidence is an exact substring of that added line.
 - Model output is advisory and can be wrong, incomplete, or manipulated. Human review and deterministic CI remain authoritative.
-- The installer is pinned to Ollama v0.40.19 and its published SHA-256 is checked before execution. The installer selects the same pinned runtime version; TLS and the upstream release remain trust dependencies.
+- The Linux AMD64 runtime archive is pinned to Ollama v0.40.19 and its published SHA-256 is checked before extraction. TLS and the GitHub release remain trust dependencies.
 - The model is downloaded on each run. Runtime, memory pressure, throughput, and total runner duration are not yet measured.
 
 ## Running manually
@@ -59,5 +59,5 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 - Measure precision, recall, false-positive rate, and missed Critical/High findings.
 - Verify every reported file and line against added diff lines.
 - Test secret redaction/rejection and prompt-injection fixtures.
-- Pin and verify the Ollama installer/runtime supply chain.
+- Pin and verify the Ollama runtime archive supply chain.
 - Keep the workflow informational until evidence supports a separate merge gate.
