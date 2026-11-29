@@ -8,6 +8,11 @@ on:
         required: true
         default: "qwen2.5-coder:1.5b"
         type: string
+      base_ref:
+        description: "Branch to compare against"
+        required: true
+        default: "feat/evidence-artifact-store"
+        type: string
 
 permissions:
   contents: read
@@ -30,12 +35,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Validate model input
+      - name: Validate inputs
         env:
           MODEL: ${{ inputs.model }}
+          BASE_REF: ${{ inputs.base_ref }}
         run: |
           if [[ ! "$MODEL" =~ ^[A-Za-z0-9._:-]{1,100}$ ]]; then
             echo "::error::Invalid model tag"
+            exit 2
+          fi
+          if [[ ! "$BASE_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || ! git check-ref-format --branch "$BASE_REF" >/dev/null 2>&1; then
+            echo "::error::Invalid base ref"
             exit 2
           fi
 
@@ -51,33 +61,32 @@ jobs:
           MODEL: ${{ inputs.model }}
         run: |
           ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          ready=false
           for attempt in $(seq 1 30); do
+            echo "Waiting for Ollama server ($attempt/30)"
             if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then
+              ready=true
               break
             fi
             sleep 2
           done
-          curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null || {
+          if [[ "$ready" != true ]]; then
             cat "$RUNNER_TEMP/ollama.log"
             echo "::error::Ollama server did not become ready"
             exit 1
-          }
+          fi
           ollama pull "$MODEL"
 
       - name: Collect bounded diff
         env:
           BASE_REF: ${{ inputs.base_ref }}
         run: |
-          if [[ ! "$BASE_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || ! git check-ref-format --branch "$BASE_REF" >/dev/null 2>&1; then
-            echo "::error::Invalid base ref"
-            exit 2
-          fi
           git fetch --no-tags origin "$BASE_REF"
           git diff --no-ext-diff --unified=3 FETCH_HEAD...HEAD -- \
             . ':!*.lock' ':!*.svg' > "$RUNNER_TEMP/review.diff"
           bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
           if (( bytes == 0 )); then
-            echo "::error::No diff found to review"
+            echo "::error::No diff found"
             exit 2
           fi
           if (( bytes > 65536 )); then
