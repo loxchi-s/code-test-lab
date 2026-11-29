@@ -8,8 +8,8 @@ import json
 import os
 import re
 import sys
-import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
 
@@ -103,13 +103,12 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "format": JSON_SCHEMA,
         "options": {"temperature": 0, "num_ctx": 8192},
     }
-    request = urllib.request.Request(
-        f"{host.rstrip('/')}/api/generate",
+    parsed_host = urlsplit(host)\n    if (\n        parsed_host.scheme != "http"\n        or parsed_host.hostname not in {"127.0.0.1", "localhost"}\n        or parsed_host.port != 11434\n        or parsed_host.username is not None\n        or parsed_host.password is not None\n        or parsed_host.query\n        or parsed_host.fragment\n    ):\n        raise ValueError("Ollama endpoint must be the local 127.0.0.1:11434 service")\n    request = urllib.request.Request(\n        f"{host.rstrip('/')}/api/generate",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=240) as response:
+    with urllib.request.urlopen(request, timeout=240) as response:  # noqa: S310 - endpoint is loopback-only
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError("Ollama response exceeds the 1 MiB limit")
@@ -170,6 +169,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, UnicodeError, ValueError, json.JSONDecodeError, urllib.error.URLError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"::error::{exc}", file=sys.stderr)
         raise SystemExit(2) from exc
