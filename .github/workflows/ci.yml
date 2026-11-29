@@ -424,6 +424,10 @@ jobs:
             --diff "$RUNNER_TEMP/review.diff" \
             --report "$RUNNER_TEMP/ollama-review.json" \
             --model qwen2.5-coder:1.5b
+          if grep -Fq "truncating input prompt" "$RUNNER_TEMP/ollama-server.log"; then
+            echo "::error::Ollama truncated the review prompt; refusing incomplete evidence"
+            exit 2
+          fi
           python -I - "$RUNNER_TEMP/ollama-review.json" <<'PY'
           import json
           import sys
