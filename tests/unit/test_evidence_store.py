@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import sys
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
 
 from code_test_lab.evidence_store import (
     EvidenceStoreError,
+    capture_stream,
     create_evidence_bundle,
     verify_evidence_bundle,
 )
@@ -64,3 +68,21 @@ def test_verification_rejects_path_traversal_in_checksum_file(tmp_path: Path) ->
     )
     (evidence / "checksums.sha256").write_text(f'{"0" * 64}  ../outside\n', encoding="utf-8")
     assert any("Invalid checksum entry" in error for error in verify_evidence_bundle(evidence))
+
+
+def test_capture_stream_bounds_saved_log_but_forwards_full_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = io.BytesIO(b"0123456789")
+    forwarded = io.BytesIO()
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=source))
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=forwarded))
+    output = tmp_path / "target-test.log"
+
+    truncated = capture_stream(output, max_bytes=5)
+
+    assert truncated is True
+    assert output.read_bytes() == b"01234"
+    assert forwarded.getvalue() == b"0123456789"
+    assert (tmp_path / "target-test.log.truncated").is_file()
