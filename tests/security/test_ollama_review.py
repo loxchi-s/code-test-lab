@@ -192,6 +192,30 @@ def test_redirect_handler_refuses_redirect() -> None:
     assert handler.redirect_request(None, None, 302, "Found", {}, "http://example.com") is None
 
 
+def test_request_review_rejects_truncated_generation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def __enter__(self) -> "FakeResponse":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, limit: int) -> bytes:
+            return b'{"done": false, "done_reason": "length", "response": "{\\"findings\\": ["}'
+
+    class FakeOpener:
+        def open(self, request: object, timeout: int) -> FakeResponse:
+            return FakeResponse()
+
+    monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: FakeOpener())
+    with pytest.raises(ValueError, match="generation limit"):
+        MODULE.request_review(
+            "http://127.0.0.1:11434", "qwen2.5-coder:1.5b", "test prompt"
+        )
+
+
 def test_request_review_disables_environment_proxies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
