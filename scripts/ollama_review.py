@@ -123,8 +123,8 @@ def load_diff(path: Path) -> tuple[str, dict[str, dict[int, str]]]:
                 "Diff contains secret-like material; refusing to send it to the model"
             )
     added_lines = extract_added_lines(diff)
-    if not added_lines:
-        raise ValueError("Diff contains no supported text-file changes")
+    if not any(added_lines.values()):
+        raise ValueError("Diff contains no added source lines")
     return diff, added_lines
 
 
@@ -212,7 +212,9 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
 
 
 def validate_findings(
-    result: dict[str, Any], added_lines: dict[str, dict[int, str]]
+    result: dict[str, Any],
+    added_lines: dict[str, dict[int, str]],
+    rejection_reasons: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Keep only findings backed by exact changed-line evidence."""
     if set(result) != {"findings"} or not isinstance(result["findings"], list):
@@ -226,29 +228,36 @@ def validate_findings(
     }
     validated: list[dict[str, Any]] = []
     rejected = 0
+
+    def reject(reason: str) -> None:
+        nonlocal rejected
+        rejected += 1
+        if rejection_reasons is not None:
+            rejection_reasons[reason] = rejection_reasons.get(reason, 0) + 1
+
     for item in findings:
         if not isinstance(item, dict) or set(item) != required:
-            rejected += 1
+            reject("invalid_shape")
             continue
         if not isinstance(item["severity"], str) or item["severity"] not in SEVERITIES:
-            rejected += 1
+            reject("invalid_severity")
             continue
         if not isinstance(item["category"], str) or item["category"] not in CATEGORIES:
-            rejected += 1
+            reject("invalid_category")
             continue
         path = item["file"]
         if not isinstance(path, str) or path not in added_lines:
-            rejected += 1
+            reject("unknown_file")
             continue
         line_number = item["line"]
         if isinstance(line_number, bool) or not isinstance(line_number, int):
-            rejected += 1
+            reject("invalid_line")
             continue
         if any(
             not isinstance(item[field], str) or not item[field].strip()
             for field in ("title", "evidence", "rationale", "recommendation")
         ):
-            rejected += 1
+            reject("empty_field")
             continue
         evidence = item["evidence"]
         matching_lines = [
@@ -256,11 +265,11 @@ def validate_findings(
             if source_line == evidence
         ]
         if not matching_lines:
-            rejected += 1
+            reject("evidence_mismatch")
             continue
         if line_number not in matching_lines:
             if len(matching_lines) != 1:
-                rejected += 1
+                reject("ambiguous_evidence_location")
                 continue
             item = dict(item)
             item["line"] = matching_lines[0]
@@ -279,13 +288,17 @@ def main() -> int:
         model,
         build_prompt(diff),
     )
-    findings, rejected_findings = validate_findings(result, changed_paths)
+    rejection_reasons: dict[str, int] = {}
+    findings, rejected_findings = validate_findings(
+        result, changed_paths, rejection_reasons
+    )
     report = {
         "schema_version": 1,
         "model": model,
         "review_type": "experimental_non_blocking",
         "findings": findings,
         "rejected_findings": rejected_findings,
+        "rejection_reasons": rejection_reasons,
     }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
