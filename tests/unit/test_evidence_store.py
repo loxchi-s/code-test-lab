@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from code_test_lab.evidence_store import (\n    EvidenceStoreError,\n    create_evidence_bundle,\n    verify_evidence_bundle,\n)
+from code_test_lab.evidence_store import (
+    EvidenceStoreError,
+    create_evidence_bundle,
+    verify_evidence_bundle,
+)
 
 
 def test_create_and_verify_evidence_bundle(tmp_path: Path) -> None:
