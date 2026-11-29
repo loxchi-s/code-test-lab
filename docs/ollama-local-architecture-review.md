@@ -10,7 +10,7 @@ This is an opt-in, manually dispatched experiment. It is not a required check an
 - Installs Ollama and downloads the selected model for each run; model caching is intentionally not configured yet.
 - Runs inference against the local Ollama HTTP endpoint only.
 - Defaults to `qwen2.5-coder:1.5b`; the model input is restricted to a conservative tag character set.
-- Reviews a bounded Git diff (maximum 48 KiB) and emits a JSON report plus a seven-day Actions artifact.
+- Reviews a bounded Git diff (maximum 48 KiB); JSON is the canonical machine-readable report, with Markdown and SARIF sidecar reports in the seven-day Actions artifact.
 - Has a 25-minute job timeout and no repository write permissions.
 - Does not execute code from the reviewed diff, post comments, change files, commit, push, or merge.
 
@@ -47,7 +47,7 @@ After that change is available:
 2. Select Run workflow and choose branch `feat/ollama-local-review-verified`.
 3. Set `base_ref` to the branch being compared, normally `feat/evidence-artifact-store`.
 4. Keep the default model for the initial experiment.
-5. Inspect the JSON artifact and compare every finding with the actual diff.
+5. Inspect the Markdown report for a readable summary, JSON for canonical structured data, and SARIF for static-analysis tooling. Compare every finding with the actual diff.
 
 This workflow uses a standard GitHub-hosted runner. Review actual Actions usage after the run; do not assume hosted execution is unlimited or cost-free.
 
@@ -61,3 +61,12 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 - Test secret redaction/rejection and prompt-injection fixtures.
 - Pin and verify the Ollama runtime archive supply chain.
 - Keep the workflow informational until evidence supports a separate merge gate.
+
+
+## Report formats
+
+- JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, accepted findings, and rejected-candidate count.
+- Markdown is the human-readable review summary and is also published to the Actions job summary.
+- SARIF 2.1.0 is a static-analysis interchange format suitable for compatible code-scanning tools. This workflow currently stores SARIF as an artifact; it does not upload it to GitHub Code Scanning.
+- If model candidates fail exact changed-line evidence validation, Markdown and SARIF metadata mark the review as inconclusive. Rejected candidates are never promoted to findings.
+- Zero accepted findings do not establish that the reviewed code is safe or defect-free.
