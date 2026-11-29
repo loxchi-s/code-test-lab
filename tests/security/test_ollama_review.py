@@ -203,3 +203,12 @@ def test_ollama_runtime_archive_is_version_pinned_and_checksum_verified() -> Non
     assert "sha256sum --check" in content
     assert "sudo tar --zstd -xf" in content
     assert 'ollama --version | grep -F "0.40.19"' in content
+
+def test_workflow_diff_cap_matches_reviewer_limit() -> None:
+    workflow = SCRIPT.parents[1] / ".github" / "workflows" / "ollama-local-review.yml"
+    workflow_content = workflow.read_text(encoding="utf-8")
+    script_content = SCRIPT.read_text(encoding="utf-8")
+    assert "MAX_DIFF_BYTES = 49_152" in script_content
+    assert "bytes > 49152" in workflow_content
+    assert "48 KiB review limit" in workflow_content
+    assert '"num_ctx": 32768' in script_content
