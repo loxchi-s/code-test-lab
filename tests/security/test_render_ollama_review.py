@@ -29,6 +29,7 @@ def _report(**overrides: object) -> dict[str, object]:
             "recommendation": "Introduce a port and inject an adapter.",
         }],
         "rejected_findings": 0,
+        "rejection_reasons": {},
     }
     report.update(overrides)
     return report
@@ -47,9 +48,15 @@ def test_sarif_uses_standard_schema_and_maps_severity() -> None:
 
 
 def test_markdown_marks_rejected_candidates_as_inconclusive() -> None:
-    markdown = MODULE.render_markdown(_report(findings=[], rejected_findings=5))
+    markdown = MODULE.render_markdown(_report(
+        findings=[],
+        rejected_findings=5,
+        rejection_reasons={"unknown_file": 3, "evidence_mismatch": 2},
+    ))
     assert "**Status:** INCONCLUSIVE" in markdown
     assert "**Rejected model candidates:** 5" in markdown
+    assert "- evidence_mismatch: 2" in markdown
+    assert "- unknown_file: 3" in markdown
     assert "not evidence that the reviewed code is safe" in markdown
     assert "failed deterministic evidence validation" in markdown
 
@@ -98,3 +105,12 @@ def test_renderer_cli_writes_both_formats(tmp_path: Path, monkeypatch: pytest.Mo
     assert MODULE.main() == 0
     assert "Ollama Architecture Review" in markdown.read_text(encoding="utf-8")
     assert json.loads(sarif.read_text(encoding="utf-8"))["version"] == "2.1.0"
+
+
+def test_renderer_rejects_mismatched_rejection_diagnostics() -> None:
+    with pytest.raises(ValueError, match="do not match"):
+        MODULE.render_markdown(_report(
+            findings=[],
+            rejected_findings=2,
+            rejection_reasons={"unknown_file": 1},
+        ))
