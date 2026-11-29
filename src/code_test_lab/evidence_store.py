@@ -26,10 +26,14 @@ class EvidenceStoreError(ValueError):
 
 def _safe_relative_path(value: str) -> PurePosixPath:
     path = PurePosixPath(value)
-    if (\n        path.is_absolute()\n        or not path.parts\n        or ":" in path.parts[0]\n        or any(part in {"", ".", ".."} for part in path.parts)\n    ):
+    if (
+        path.is_absolute()
+        or not path.parts
+        or ":" in path.parts[0]
+        or any(part in {"", ".", ".."} for part in path.parts)
+        or "\\" in value
+    ):
         raise EvidenceStoreError(f"Unsafe evidence path: {value!r}")
-    if "\\" in value:
-        raise EvidenceStoreError(f"Evidence paths must use POSIX separators: {value!r}")
     return path
 
 
@@ -43,7 +47,9 @@ def _hash_file(path: Path) -> tuple[str, int]:
             while chunk := stream.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_FILE_BYTES:
-                    raise EvidenceStoreError(f"Evidence file exceeds {MAX_FILE_BYTES} bytes: {path.name}")
+                    raise EvidenceStoreError(
+                        f"Evidence file exceeds {MAX_FILE_BYTES} bytes: {path.name}"
+                    )
                 digest.update(chunk)
     except OSError as exc:
         raise EvidenceStoreError(f"Unable to read evidence file {path.name}: {exc}") from exc
@@ -57,47 +63,79 @@ def _list_payload_files(root: Path) -> list[Path]:
         current_path = Path(current)
         for directory in list(directories):
             if (current_path / directory).is_symlink():
-                raise EvidenceStoreError(f"Symbolic-link directory is not allowed: {directory}")
+                raise EvidenceStoreError(
+                    f"Symbolic-link directory is not allowed: {directory}"
+                )
         for filename in filenames:
             candidate = current_path / filename
             if candidate.name in {"manifest.json", "checksums.sha256"}:
                 continue
             if candidate.is_symlink() or not candidate.is_file():
-                raise EvidenceStoreError(f"Evidence entry is not a regular file: {filename}")
+                raise EvidenceStoreError(
+                    f"Evidence entry is not a regular file: {filename}"
+                )
             files.append(candidate)
             if len(files) > MAX_FILES:
                 raise EvidenceStoreError(f"Evidence bundle exceeds {MAX_FILES} files")
-            total_size += candidate.stat().st_size
+            try:
+                total_size += candidate.stat().st_size
+            except OSError as exc:
+                raise EvidenceStoreError(
+                    f"Unable to stat evidence file {filename}: {exc}"
+                ) from exc
             if total_size > MAX_TOTAL_BYTES:
-                raise EvidenceStoreError(f"Evidence bundle exceeds {MAX_TOTAL_BYTES} bytes")
+                raise EvidenceStoreError(
+                    f"Evidence bundle exceeds {MAX_TOTAL_BYTES} bytes"
+                )
     return sorted(files, key=lambda item: item.relative_to(root).as_posix())
 
 
 def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    serialized = json.dumps(
+        payload,
+        ensure_ascii=False,
+        indent=2,
+        sort_keys=True,
+    )
+    path.write_text(serialized + "\n", encoding="utf-8")
 
 
-def create_evidence_bundle(evidence_dir: Path, metadata: Mapping[str, Any]) -> dict[str, Any]:
+def create_evidence_bundle(
+    evidence_dir: Path,
+    metadata: Mapping[str, Any],
+) -> dict[str, Any]:
     """Write allowlisted execution metadata, a file manifest, and SHA-256 sums."""
     if evidence_dir.is_symlink():
         raise EvidenceStoreError("Evidence directory must not be a symbolic link")
     evidence_dir.mkdir(parents=True, exist_ok=True)
     if not evidence_dir.is_dir():
         raise EvidenceStoreError("Evidence path must be a directory")
-    _write_json(evidence_dir / "execution.json", {
-        "schema_version": SCHEMA_VERSION,
-        "metadata": dict(metadata),
-        "environment": {
-            "python": platform.python_version(),
-            "implementation": platform.python_implementation(),
-            "platform": platform.platform(),
+
+    _write_json(
+        evidence_dir / "execution.json",
+        {
+            "schema_version": SCHEMA_VERSION,
+            "metadata": dict(metadata),
+            "environment": {
+                "python": platform.python_version(),
+                "implementation": platform.python_implementation(),
+                "platform": platform.platform(),
+            },
         },
-    })
+    )
+
     payload_paths = _list_payload_files(evidence_dir)
-    records = []
+    records: list[dict[str, Any]] = []
     for path in payload_paths:
         digest, size = _hash_file(path)
-        records.append({\n            "path": path.relative_to(evidence_dir).as_posix(),\n            "size_bytes": size,\n            "sha256": digest,\n        })
+        records.append(
+            {
+                "path": path.relative_to(evidence_dir).as_posix(),
+                "size_bytes": size,
+                "sha256": digest,
+            }
+        )
+
     manifest: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "created_at": datetime.now(UTC).isoformat(),
@@ -106,12 +144,18 @@ def create_evidence_bundle(evidence_dir: Path, metadata: Mapping[str, Any]) -> d
         "files": records,
     }
     _write_json(evidence_dir / "manifest.json", manifest)
+
     checksum_paths = [*payload_paths, evidence_dir / "manifest.json"]
-    lines = []
+    checksum_lines: list[str] = []
     for path in checksum_paths:
         digest, _ = _hash_file(path)
-        lines.append(f"{digest}  {path.relative_to(evidence_dir).as_posix()}")
-    (evidence_dir / "checksums.sha256").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        checksum_lines.append(
+            f"{digest}  {path.relative_to(evidence_dir).as_posix()}"
+        )
+    (evidence_dir / "checksums.sha256").write_text(
+        "\n".join(checksum_lines) + "\n",
+        encoding="utf-8",
+    )
     return manifest
 
 
@@ -119,14 +163,26 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
     """Verify checksums, safe paths, and manifest-to-checksum consistency."""
     if evidence_dir.is_symlink() or not evidence_dir.is_dir():
         return ["Evidence directory is missing or is not a regular directory"]
+
+    manifest_path = evidence_dir / "manifest.json"
+    checksums_path = evidence_dir / "checksums.sha256"
+    if manifest_path.is_symlink() or checksums_path.is_symlink():
+        return ["Manifest and checksum files must not be symbolic links"]
+    if not manifest_path.is_file() or not checksums_path.is_file():
+        return ["Manifest or checksum file is missing"]
+
     try:
-        manifest = json.loads((evidence_dir / "manifest.json").read_text(encoding="utf-8"))
-        checksum_text = (evidence_dir / "checksums.sha256").read_text(encoding="utf-8")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        checksum_text = checksums_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         return [f"Unable to read manifest/checksums: {exc}"]
+    if not isinstance(manifest, dict):
+        return ["Manifest root must be a JSON object"]
+
     errors: list[str] = []
     if manifest.get("schema_version") != SCHEMA_VERSION:
         errors.append("Unsupported manifest schema version")
+
     expected: dict[str, str] = {}
     for line_number, line in enumerate(checksum_text.splitlines(), start=1):
         try:
@@ -138,23 +194,28 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
         if not _SHA256_RE.fullmatch(digest) or relative in expected:
             errors.append(f"Invalid or duplicate checksum entry at line {line_number}")
             continue
+
         expected[relative] = digest
         target = evidence_dir
         try:
             for part in safe_path.parts:
                 target = target / part
                 if target.is_symlink():
-                    raise EvidenceStoreError(f"Symbolic link in evidence path: {relative}")
+                    raise EvidenceStoreError(
+                        f"Symbolic link in evidence path: {relative}"
+                    )
             actual, _ = _hash_file(target)
         except EvidenceStoreError as exc:
             errors.append(str(exc))
             continue
         if actual != digest:
             errors.append(f"Checksum mismatch: {relative}")
+
     manifest_files = manifest.get("files")
     if not isinstance(manifest_files, list):
         errors.append("Manifest files field must be a list")
     else:
+        manifest_paths: set[str] = set()
         for record in manifest_files:
             if not isinstance(record, dict):
                 errors.append("Manifest contains an invalid file record")
@@ -162,8 +223,15 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
             relative, digest = record.get("path"), record.get("sha256")
             if not isinstance(relative, str) or not isinstance(digest, str):
                 errors.append("Manifest file record is missing path or sha256")
-            elif expected.get(relative) != digest:
+                continue
+            if relative in manifest_paths:
+                errors.append(f"Duplicate manifest file record: {relative}")
+            manifest_paths.add(relative)
+            if expected.get(relative) != digest:
                 errors.append(f"Manifest/checksum disagreement: {relative}")
+        if manifest_paths != set(expected) - {"manifest.json"}:
+            errors.append("Manifest file list does not match checksummed payload files")
+
     if "manifest.json" not in expected:
         errors.append("Manifest checksum is missing")
     try:
@@ -218,9 +286,13 @@ def main() -> int:
     verify_parser = subparsers.add_parser("verify")
     verify_parser.add_argument("--evidence-dir", type=Path, required=True)
     args = parser.parse_args()
+
     try:
         if args.command == "create":
-            manifest = create_evidence_bundle(args.output, _metadata_from_environment())
+            manifest = create_evidence_bundle(
+                args.output,
+                _metadata_from_environment(),
+            )
             print(f"Created evidence manifest with {manifest['file_count']} files")
             return 0
         errors = verify_evidence_bundle(args.evidence_dir)
