@@ -24,7 +24,7 @@ The model is asked to inspect five dimensions:
 4. Cohesion
 5. Testability
 
-A model candidate must include severity, category, title, changed file, positive line number, rationale, and recommendation. The validator rejects unknown categories, invalid severities, invalid line references, and references to files outside the changed-file set. It attaches evidence directly from the exact added source line, rather than trusting model-generated quotations.
+A model candidate must include severity, category, title, changed file, positive line number, rationale, and recommendation. The validator rejects unknown categories, invalid severities, invalid line references, and references to files outside the changed-file set. It attaches the exact added source line as a location anchor rather than trusting model-generated quotations. This proves only source-location provenance; it does not prove that the rationale, recommendation, category, or severity is correct. Every candidate is unverified and requires human assessment.
 
 ## Data handling and security limits
 
@@ -32,7 +32,7 @@ A model candidate must include severity, category, title, changed file, positive
 - No secrets are passed to the model. Diff input is scanned for several common secret formats and rejected if a match is found.
 - Secret-pattern scanning is defense in depth, not a complete secret detector. Reviewers must not assume that every credential format is covered.
 - Source text is untrusted data. Prompt instructions explicitly prohibit following instructions embedded in code or comments.
-- Findings are accepted only when the path is changed and the reported line number identifies an exact added line in the unified diff. Evidence is populated from that source line by the validator, never copied from model output.
+- Candidates are retained only when the path is changed and the reported line number identifies an exact added line in the unified diff. The attached source line proves location only, not that a defect exists or that the model severity is justified.
 - Model output is advisory and can be wrong, incomplete, or manipulated. Human review and deterministic CI remain authoritative.
 - The Linux AMD64 runtime archive is pinned to Ollama v0.40.19 and its published SHA-256 is checked before extraction. TLS and the GitHub release remain trust dependencies.
 - The model is downloaded on each run. Runtime, memory pressure, throughput, and total runner duration are not yet measured.
@@ -65,8 +65,8 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 
 ## Report formats
 
-- JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, accepted findings, and rejected-candidate count.
+- JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, source-line-anchored model candidates, and rejected-candidate count.
 - Markdown is the human-readable review summary and is also published to the Actions job summary.
 - SARIF 2.1.0 is a static-analysis interchange format suitable for compatible code-scanning tools. This workflow currently stores SARIF as an artifact; it does not upload it to GitHub Code Scanning.
-- If model candidates fail exact changed-line evidence validation, Markdown and SARIF metadata mark the review as inconclusive and include categorized rejection counts (for example, unknown file or line not added to the diff). Rejected candidates are never promoted to findings.
-- Zero accepted findings do not establish that the reviewed code is safe or defect-free.
+- Markdown always marks the report as requiring human review and labels model severity as unverified. SARIF emits candidates at `note` level and preserves the model-assigned severity only as metadata, preventing unverified Critical/High claims from becoming scanner errors. Rejected candidates are excluded and categorized.
+- A source-line-anchored candidate is not a confirmed finding. Zero candidates do not establish that the reviewed code is safe or defect-free.
