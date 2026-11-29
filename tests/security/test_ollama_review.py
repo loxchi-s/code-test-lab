@@ -196,7 +196,7 @@ def test_request_review_rejects_truncated_generation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeResponse:
-        def __enter__(self) -> "FakeResponse":
+        def __enter__(self) -> FakeResponse:
             return self
 
         def __exit__(self, *args: object) -> None:
