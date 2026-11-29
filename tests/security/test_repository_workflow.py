@@ -517,3 +517,23 @@ def test_external_e2e_remains_manual_and_does_not_cancel_active_runs() -> None:
     workflow = _workflow()
     assert set(workflow["on"]) == {"workflow_dispatch"}
     assert workflow["concurrency"]["cancel-in-progress"] == "false"
+
+
+def test_external_sandbox_uploads_checksum_backed_evidence() -> None:
+    workflow = _workflow()
+    steps = workflow["jobs"]["python-sandbox"]["steps"]
+    test_step = next(step for step in steps if step.get("id") == "test")
+    generate = next(step for step in steps if step.get("name") == "Generate execution evidence manifest")
+    upload = next(step for step in steps if step.get("name") == "Upload execution evidence")
+
+    assert 'tee "$EVIDENCE_DIR/target-test.log"' in test_step["run"]
+    assert generate["if"] == "${{ always() }}"
+    assert "evidence_store.py create" in generate["run"]
+    assert "GITHUB_SHA" in generate["env"]
+    assert "TARGET_SHA" in generate["env"]
+    assert "JOB_STATUS" in generate["env"]
+    assert upload["if"] == "${{ always() }}"
+    assert upload["uses"] == "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+    assert upload["with"]["retention-days"] == "14"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert "secrets." not in generate["run"]
