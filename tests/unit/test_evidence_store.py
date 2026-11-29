@@ -57,6 +57,10 @@ def test_creation_rejects_oversized_evidence_file(tmp_path: Path) -> None:
 def test_verification_rejects_path_traversal_in_checksum_file(tmp_path: Path) -> None:
     evidence = tmp_path / "evidence"
     evidence.mkdir()
-    (evidence / "manifest.json").write_text('{"schema_version": 1, "files": []}\n', encoding="utf-8")
+    manifest = evidence / "manifest.json"
+    manifest.write_text(
+        '{"schema_version": 1, "files": []}\n',
+        encoding="utf-8",
+    )
     (evidence / "checksums.sha256").write_text(f'{"0" * 64}  ../outside\n', encoding="utf-8")
     assert any("Invalid checksum entry" in error for error in verify_evidence_bundle(evidence))
