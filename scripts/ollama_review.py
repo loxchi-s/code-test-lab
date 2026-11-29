@@ -37,7 +37,7 @@ JSON_SCHEMA: dict[str, Any] = {
     "properties": {
         "findings": {
             "type": "array",
-            "maxItems": 10,
+            "maxItems": 5,
             "items": {
                 "type": "object",
                 "required": [
@@ -54,12 +54,12 @@ JSON_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "severity": {"type": "string", "enum": sorted(SEVERITIES)},
                     "category": {"type": "string", "enum": sorted(CATEGORIES)},
-                    "title": {"type": "string"},
-                    "file": {"type": "string"},
+                    "title": {"type": "string", "maxLength": 120},
+                    "file": {"type": "string", "maxLength": 500},
                     "line": {"type": "integer", "minimum": 1},
-                    "evidence": {"type": "string"},
-                    "rationale": {"type": "string"},
-                    "recommendation": {"type": "string"},
+                    "evidence": {"type": "string", "maxLength": 1000},
+                    "rationale": {"type": "string", "maxLength": 400},
+                    "recommendation": {"type": "string", "maxLength": 400},
                 },
             },
         }
@@ -187,7 +187,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         "prompt": prompt,
         "stream": False,
         "format": JSON_SCHEMA,
-        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 512},
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 2048},
     }
     request = Request(  # noqa: S310 - URL is validated as loopback-only above
         f"{local_host}/api/generate",
@@ -203,6 +203,8 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
     envelope = json.loads(body)
     if not isinstance(envelope, dict) or not isinstance(envelope.get("response"), str):
         raise ValueError("Ollama returned an invalid response envelope")
+    if envelope.get("done") is False or envelope.get("done_reason") == "length":
+        raise ValueError("Ollama response reached the generation limit before completion")
     result = json.loads(envelope["response"])
     if not isinstance(result, dict) or not isinstance(result.get("findings"), list):
         raise ValueError("Model output does not match the review schema")
