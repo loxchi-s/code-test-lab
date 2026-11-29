@@ -941,12 +941,12 @@ def test_workflow_security_uses_trusted_gitleaks_config_and_no_zizmor_config() -
     assert "${{ runner.temp }}/zizmor-venv/bin/zizmor" in audit
 
 
-def test_readme_warns_about_untrusted_docker_build_context() -> None:
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "only for a trusted checkout" in readme
-    assert "disposable builder with no proxy credentials" in readme
-    assert "exit code `125`" in readme
-    assert "original Docker daemon" in readme
+def test_usage_guide_warns_about_untrusted_docker_build_context() -> None:
+    usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
+    assert "only from a trusted checkout" in usage
+    assert "disposable builder with no proxy credentials" in usage
+    assert "exit code `125`" in usage
+    assert "original Docker daemon" in usage
 
 
 def test_policy_rejects_duplicate_keys_inside_yaml_merge_operands(tmp_path: Path) -> None:
