@@ -529,7 +529,8 @@ def test_external_sandbox_uploads_checksum_backed_evidence() -> None:
     )
     upload = next(step for step in steps if step.get("name") == "Upload execution evidence")
 
-    assert 'tee "$EVIDENCE_DIR/target-test.log"' in test_step["run"]
+    assert "evidence_store.py capture" in test_step["run"]
+    assert "target-test.log" in test_step["run"]
     assert generate["if"] == "${{ always() }}"
     assert "evidence_store.py create" in generate["run"]
     assert "GITHUB_SHA" in generate["env"]
