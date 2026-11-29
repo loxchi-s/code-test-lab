@@ -64,7 +64,7 @@ jobs:
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
             python -m compileall -q src scripts
-            mypy --cache-dir=/tmp/mypy_cache src scripts/ollama_review.py
+            mypy --cache-dir=/tmp/mypy_cache src scripts/ollama_review.py scripts/render_ollama_review.py
             bandit -r src scripts'
 
       - name: Smoke test restricted Python repository sandbox
@@ -424,6 +424,10 @@ jobs:
             --diff "$RUNNER_TEMP/review.diff" \
             --report "$RUNNER_TEMP/ollama-review.json" \
             --model qwen2.5-coder:1.5b
+          python scripts/render_ollama_review.py \
+            --report "$RUNNER_TEMP/ollama-review.json" \
+            --markdown "$RUNNER_TEMP/ollama-review.md" \
+            --sarif "$RUNNER_TEMP/ollama-review.sarif"
           if grep -Fq "truncating input prompt" "$RUNNER_TEMP/ollama-server.log"; then
             echo "::error::Ollama truncated the review prompt; refusing incomplete evidence"
             exit 2
@@ -442,6 +446,13 @@ jobs:
           assert len(report["findings"]) <= 100
           assert isinstance(report["rejected_findings"], int)
           assert 0 <= report["rejected_findings"] <= 100
+          assert path.with_suffix(".md").is_file()
+          assert path.with_suffix(".sarif").is_file()
+          if report["rejected_findings"]:
+              print(
+                  f"::warning::Review is inconclusive: "
+                  f"{report['rejected_findings']} candidate(s) failed evidence validation"
+              )
           print(
               f"Validated runtime report: {len(report['findings'])} accepted, "
               f"{report['rejected_findings']} rejected finding(s)"
@@ -455,6 +466,8 @@ jobs:
           name: ollama-runtime-validation-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/ollama-review.json
+            ${{ runner.temp }}/ollama-review.md
+            ${{ runner.temp }}/ollama-review.sarif
             ${{ runner.temp }}/ollama-server.log
           if-no-files-found: ignore
           retention-days: 7
