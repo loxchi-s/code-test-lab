@@ -297,7 +297,10 @@ def main() -> int:
     }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"Validated {len(findings)} architecture finding(s) using {model}")
+    print(
+        f"Source-anchored {len(findings)} model candidate(s) using {model}; "
+        "rationale and severity require human verification"
+    )
     return 0
 
 
