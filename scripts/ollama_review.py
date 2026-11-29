@@ -230,15 +230,29 @@ def validate_findings(
         line_number = item["line"]
         if isinstance(line_number, bool) or not isinstance(line_number, int):
             raise ValueError("Finding line must be an integer")
-        source_line = added_lines[path].get(line_number)
-        if source_line is None:
-            raise ValueError("Finding line is not an added line in the diff")
         for field in ("title", "evidence", "rationale", "recommendation"):
             value = item[field]
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Finding field {field!r} must be non-empty text")
-        if item["evidence"] != source_line:
-            raise ValueError("Finding evidence does not match the entire added source line exactly")
+        evidence = item["evidence"]
+        matching_lines = [
+            number for number, source_line in added_lines[path].items()
+            if source_line == evidence
+        ]
+        if not matching_lines:
+            raise ValueError(
+                "Finding evidence does not match any entire added source line exactly"
+            )
+        if line_number not in matching_lines:
+            if len(matching_lines) != 1:
+                raise ValueError(
+                    "Finding line is inaccurate and exact evidence is ambiguous"
+                )
+            # A unique exact source-line match is stronger evidence than a model-
+            # generated line number. Canonicalize the location; never accept
+            # partial, fabricated, or ambiguous evidence.
+            item = dict(item)
+            item["line"] = matching_lines[0]
         validated.append(item)
     return validated
 
