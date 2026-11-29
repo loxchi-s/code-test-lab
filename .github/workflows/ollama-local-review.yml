@@ -65,15 +65,16 @@ jobs:
           ollama pull "$MODEL"
 
       - name: Collect bounded diff
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            base="${{ github.event.pull_request.base.sha }}"
-            git diff --no-ext-diff --unified=3 "$base"...HEAD -- \
-              . ':!*.lock' ':!*.svg' > "$RUNNER_TEMP/review.diff"
-          else
-            git show --format= --no-ext-diff --unified=3 HEAD -- \
-              . ':!*.lock' ':!*.svg' > "$RUNNER_TEMP/review.diff"
+          if [[ ! "$BASE_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || ! git check-ref-format --branch "$BASE_REF" >/dev/null 2>&1; then
+            echo "::error::Invalid base ref"
+            exit 2
           fi
+          git fetch --no-tags origin "$BASE_REF"
+          git diff --no-ext-diff --unified=3 FETCH_HEAD...HEAD -- \
+            . ':!*.lock' ':!*.svg' > "$RUNNER_TEMP/review.diff"
           bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
           if (( bytes == 0 )); then
             echo "::error::No diff found to review"
