@@ -209,14 +209,17 @@ jobs:
           printf 'distribution=%s\n' "$distribution" >> "$GITHUB_OUTPUT"
 
       - name: Run target pytest suite without network or credentials
+        id: test
         if: ${{ steps.target-metadata.outcome == 'success' }}
         timeout-minutes: 20
         env:
           TARGET_WORKSPACE: ${{ steps.prepare-workspace.outputs.workspace }}
           TARGET_SOURCE: ${{ github.workspace }}/target-repository
           TARGET_DISTRIBUTION: ${{ steps.target-metadata.outputs.distribution }}
+          EVIDENCE_DIR: ${{ runner.temp }}/code-test-lab-evidence
           TEST_CONTAINER: python-target-test-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
+          mkdir -p "$EVIDENCE_DIR"
           marker="$(cat /proc/sys/kernel/random/uuid)"
           restore_workflow_commands() {
             local exit_code=$?
@@ -251,9 +254,10 @@ jobs:
             -ec 'if [ "$TARGET_DISTRIBUTION" = "pytest" ]; then
               exec /opt/trusted-runner/bin/python -I -B /opt/trusted-runner/trusted_test_runner.py --source /input/target --venv /sandbox/venv --target-pytest
             fi
-            exec /opt/trusted-runner/bin/python -I -B /opt/trusted-runner/trusted_test_runner.py --source /input/target --venv /sandbox/venv' 2>&1
+            exec /opt/trusted-runner/bin/python -I -B /opt/trusted-runner/trusted_test_runner.py --source /input/target --venv /sandbox/venv' 2>&1 | tee "$EVIDENCE_DIR/target-test.log"
 
       - name: Remove prepared target containers and unmount tmpfs workspace
+        id: cleanup
         if: ${{ always() }}
         env:
           PREP_CONTAINER: python-target-prepare-${{ github.run_id }}-${{ github.run_attempt }}
@@ -267,3 +271,38 @@ jobs:
             fi
             rmdir "$TARGET_WORKSPACE" 2>/dev/null || true
           fi
+
+      - name: Generate execution evidence manifest
+        if: ${{ always() }}
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/code-test-lab-evidence
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_WORKFLOW: ${{ github.workflow }}
+          GITHUB_JOB: ${{ github.job }}
+          GITHUB_SHA: ${{ github.sha }}
+          JOB_STATUS: ${{ job.status }}
+          TARGET_REPOSITORY: ${{ inputs.repository }}
+          TARGET_REF: ${{ inputs.ref }}
+          TARGET_SHA: ${{ steps.checkout-target.outputs.commit }}
+          TARGET_CHECKOUT_OUTCOME: ${{ steps.checkout-target.outcome }}
+          IMAGE_BUILD_OUTCOME: ${{ steps.build-image.outcome }}
+          PREPARE_OUTCOME: ${{ steps.prepare-dependencies.outcome }}
+          METADATA_OUTCOME: ${{ steps.target-metadata.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
+        run: |
+          mkdir -p "$EVIDENCE_DIR"
+          python3 sandbox-harness/src/code_test_lab/evidence_store.py create --output "$EVIDENCE_DIR"
+
+      - name: Upload execution evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sandbox-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/code-test-lab-evidence/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
