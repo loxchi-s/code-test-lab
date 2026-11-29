@@ -102,11 +102,14 @@ def test_validate_findings_reports_rejection_reason_counts() -> None:
 def test_load_diff_rejects_deletion_only_changes(tmp_path: Path) -> None:
     diff = tmp_path / "deletion.diff"
     diff.write_text(
-        "diff --git a/src/domain.py b/src/domain.py\\n"
-        "--- a/src/domain.py\\n"
-        "+++ b/src/domain.py\\n"
-        "@@ -1 +0,0 @@\\n"
-        "-removed()\\n",
+        "\\n".join([
+            "diff --git a/src/domain.py b/src/domain.py",
+            "--- a/src/domain.py",
+            "+++ b/src/domain.py",
+            "@@ -1 +0,0 @@",
+            "-removed()",
+            "",
+        ]),
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="added source lines"):
