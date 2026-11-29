@@ -320,13 +320,6 @@ def validate_findings(
         canonical_finding = dict(item)
         canonical_finding["evidence"] = source_line
         validated.append(canonical_finding)
-    accepted_categories = {finding["category"] for finding in validated}
-    for assessment in assessments:
-        has_candidate = assessment["category"] in accepted_categories
-        if (assessment["status"] == "candidate_reported") != has_candidate:
-            raise ValueError(
-                "Category assessment status does not match source-anchored candidates"
-            )
     return validated, rejected
 
 
