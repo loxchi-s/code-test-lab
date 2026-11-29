@@ -404,7 +404,7 @@ jobs:
         run: |
           ollama serve > "$RUNNER_TEMP/ollama-server.log" 2>&1 &
           ready=false
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then
               ready=true
               break
