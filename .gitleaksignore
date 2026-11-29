@@ -1,0 +1,3 @@
+# Verified Gitleaks false positive: synthetic test fixture, not a credential.
+# Source: f24d6bacad90f23804c5e328a3a9637eac85117e tests/security/test_ollama_review.py:36
+f24d6bacad90f23804c5e328a3a9637eac85117e:tests/security/test_ollama_review.py:generic-api-key:36

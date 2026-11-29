@@ -84,7 +84,18 @@ jobs:
             --gitleaks-ignore-path "$trusted_ignore" \
             --ignore-gitleaks-allow \
             --redact --no-banner \
+            --report-format json \
+            --report-path "$RUNNER_TEMP/gitleaks-report.json" \
             --log-opts="--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head"
+      - name: Upload redacted Gitleaks report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.2
+        with:
+          name: gitleaks-redacted-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gitleaks-report.json
+          if-no-files-found: ignore
+          retention-days: 3
+
 
   zizmor:
     name: GitHub Actions security audit
