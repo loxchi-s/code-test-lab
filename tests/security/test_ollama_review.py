@@ -87,6 +87,32 @@ def test_secret_scanner_rejects_known_secret_patterns(tmp_path: Path, secret: st
     )
     with pytest.raises(ValueError, match="secret-like"):
         MODULE.load_diff(diff)
+def test_validate_findings_reports_rejection_reason_counts() -> None:
+    reasons: dict[str, int] = {}
+    findings, rejected = MODULE.validate_findings(
+        {"findings": [_finding(file="src/untouched.py")]},
+        {"src/domain.py": {12: "from database import Session"}},
+        reasons,
+    )
+    assert findings == []
+    assert rejected == 1
+    assert reasons == {"unknown_file": 1}
+
+
+def test_load_diff_rejects_deletion_only_changes(tmp_path: Path) -> None:
+    diff = tmp_path / "deletion.diff"
+    diff.write_text(
+        "diff --git a/src/domain.py b/src/domain.py\\n"
+        "--- a/src/domain.py\\n"
+        "+++ b/src/domain.py\\n"
+        "@@ -1 +0,0 @@\\n"
+        "-removed()\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="added source lines"):
+        MODULE.load_diff(diff)
+
+
 def test_validate_findings_discards_unmodified_file_reference() -> None:
     findings, rejected = MODULE.validate_findings(
         {"findings": [_finding(file="src/untouched.py")]},
