@@ -35,6 +35,7 @@ jobs:
         timeout-minutes: 2
         run: |
           info="$(docker info --format '{{json .}}')"
+          jq '{PidsLimit, MemoryLimit, SwapLimit, Warnings}' <<< "$info"
           if ! jq -e 'type == "object" and .PidsLimit == true and .MemoryLimit == true and .SwapLimit == true' <<< "$info" >/dev/null; then
             echo "::error::Docker daemon must positively report PID, memory, and swap limit support"
             exit 2
