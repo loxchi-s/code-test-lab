@@ -18,6 +18,7 @@ FORBIDDEN = {
     "cli": {"isolation", "target_preparation"},
     "target_preparation": {"cli", "docker", "isolation", "policy"},
 }
+IO_MODULES = {"requests", "httpx", "socket", "sqlite3", "psycopg"}
 MAX_MODULE_LINES = 500
 
 
@@ -29,47 +30,98 @@ def module_name(path: Path, root: Path) -> str:
     return ".".join(parts)
 
 
+def imported_modules(tree: ast.AST, name: str) -> set[str]:
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = name.split(".")[:-node.level]
+                if node.module:
+                    parts.extend(node.module.split("."))
+                base = ".".join(parts)
+            else:
+                base = node.module or ""
+            if base:
+                imported.add(base)
+                imported.update(
+                    f"{base}.{alias.name}" for alias in node.names
+                )
+    return imported
+
+
 def analyze(root: Path) -> list[dict[str, object]]:
     root = root.resolve()
     files = sorted(root.rglob("*.py"))
-    modules = {module_name(p, root): p for p in files}
+    modules = {module_name(path, root): path for path in files}
     graph: dict[str, set[str]] = defaultdict(set)
     findings: list[dict[str, object]] = []
 
     for name, path in modules.items():
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(path))
         except (SyntaxError, UnicodeError) as exc:
-            findings.append({"rule": "parse-error", "file": str(path.relative_to(root)), "line": getattr(exc, "lineno", 1), "detail": str(exc)})
+            findings.append(
+                {
+                    "rule": "parse-error",
+                    "file": str(path.relative_to(root)),
+                    "line": getattr(exc, "lineno", 1),
+                    "detail": str(exc),
+                }
+            )
             continue
-        for node in ast.walk(tree):
-            imported: list[str] = []
-            if isinstance(node, ast.Import):
-                imported.extend(alias.name for alias in node.names)
-            elif isinstance(node, ast.ImportFrom):
-                if node.level:
-                    base_parts = name.split(".")[:-node.level]
-                    if node.module:
-                        base_parts.extend(node.module.split("."))
-                    base = ".".join(base_parts)
-                else:
-                    base = node.module or ""
-                imported.append(base)
-                imported.extend(f"{base}.{alias.name}" for alias in node.names if base)
-            for target in imported:
-                if target in modules:
-                    graph[name].add(target)
-                # Boundaries are checked on package module names, independent of resolution.
-                source_leaf = name.rsplit(".", 1)[-1]
-                target_leaf = target.rsplit(".", 1)[-1]
-                if target_leaf in FORBIDDEN.get(source_leaf, set()):
-                    findings.append({"rule": "boundary-forbidden-import", "file": str(path.relative_to(root)), "line": node.lineno, "detail": f"{source_leaf} imports forbidden module {target_leaf}"})
 
-        lines = path.read_text(encoding="utf-8").splitlines()
+        for target in imported_modules(tree, name):
+            if target in modules:
+                graph[name].add(target)
+            source_leaf = name.rsplit(".", 1)[-1]
+            target_leaf = target.rsplit(".", 1)[-1]
+            if target_leaf in FORBIDDEN.get(source_leaf, set()):
+                findings.append(
+                    {
+                        "rule": "boundary-forbidden-import",
+                        "file": str(path.relative_to(root)),
+                        "line": 1,
+                        "detail": (
+                            f"{source_leaf} imports forbidden module "
+                            f"{target_leaf}"
+                        ),
+                    }
+                )
+
+        lines = source.splitlines()
         if len(lines) > MAX_MODULE_LINES:
-            findings.append({"rule": "large-module-heuristic", "file": str(path.relative_to(root)), "line": 1, "detail": f"{len(lines)} lines exceeds advisory threshold {MAX_MODULE_LINES}; inspect cohesion and responsibilities"})
+            findings.append(
+                {
+                    "rule": "large-module-heuristic",
+                    "file": str(path.relative_to(root)),
+                    "line": 1,
+                    "detail": (
+                        f"{len(lines)} lines exceeds advisory threshold "
+                        f"{MAX_MODULE_LINES}; inspect cohesion and responsibilities"
+                    ),
+                }
+            )
 
-    # DFS detects cycles in the resolved in-root import graph.
+        imported_roots = {
+            target.split(".", 1)[0] for target in imported_modules(tree, name)
+        }
+        if name.split(".", 1)[0] != "tests" and imported_roots & IO_MODULES:
+            findings.append(
+                {
+                    "rule": "testability-dependency-heuristic",
+                    "file": str(path.relative_to(root)),
+                    "line": 1,
+                    "detail": (
+                        "External I/O dependency detected by import heuristic; "
+                        "ensure domain logic is isolated and unit-tested "
+                        "without network/database"
+                    ),
+                }
+            )
+
     state: dict[str, int] = {}
     stack: list[str] = []
     cycles: set[tuple[str, ...]] = set()
@@ -81,25 +133,24 @@ def analyze(root: Path) -> list[dict[str, object]]:
             if state.get(nxt, 0) == 0:
                 visit(nxt)
             elif state.get(nxt) == 1:
-                cycle = stack[stack.index(nxt):] + [nxt]
+                cycle = [*stack[stack.index(nxt):], nxt]
                 cycles.add(tuple(cycle))
         stack.pop()
         state[node] = 2
 
-    for node in sorted(graph):
+    for node in sorted(modules):
         if state.get(node, 0) == 0:
             visit(node)
+
     for cycle in sorted(cycles):
-        findings.append({"rule": "circular-import", "file": cycle[0], "line": 1, "detail": " -> ".join(cycle)})
-
-    # Heuristic only: signal dependency-heavy production modules and suggest isolated unit tests.
-    for name, path in modules.items():
-        if name.startswith("tests"):
-            continue
-        text = path.read_text(encoding="utf-8")
-        if any(token in text for token in ("requests.", "httpx.", "socket.", "sqlite3.", "psycopg")):
-            findings.append({"rule": "testability-dependency-heuristic", "file": str(path.relative_to(root)), "line": 1, "detail": "External I/O dependency detected by heuristic; ensure domain logic is isolated and unit-tested without network/database"})
-
+        findings.append(
+            {
+                "rule": "circular-import",
+                "file": cycle[0],
+                "line": 1,
+                "detail": " -> ".join(cycle),
+            }
+        )
     return findings
 
 
@@ -109,9 +160,20 @@ def main() -> int:
     args = parser.parse_args()
     findings = analyze(args.root)
     for item in findings:
-        print(f"{item['rule']}:{item['file']}:{item['line']}: {item['detail']}")
-    print(f"Architecture checks: {len(findings)} advisory/structural finding(s)")
-    return 1 if any(item["rule"] in {"parse-error", "boundary-forbidden-import", "circular-import"} for item in findings) else 0
+        print(
+            f"{item['rule']}:{item['file']}:{item['line']}: "
+            f"{item['detail']}"
+        )
+    print(
+        f"Architecture checks: {len(findings)} "
+        "advisory/structural finding(s)"
+    )
+    blocking_rules = {
+        "parse-error",
+        "boundary-forbidden-import",
+        "circular-import",
+    }
+    return 1 if any(item["rule"] in blocking_rules for item in findings) else 0
 
 
 if __name__ == "__main__":
