@@ -158,6 +158,30 @@ def test_redirect_handler_refuses_redirect() -> None:
     assert handler.redirect_request(None, None, 302, "Found", {}, "http://example.com") is None
 
 
+def test_request_review_disables_environment_proxies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[object] = []
+
+    class FakeOpener:
+        def open(self, request: object, timeout: int) -> None:
+            raise OSError("network call intentionally blocked in test")
+
+    def fake_build_opener(*handlers: object) -> FakeOpener:
+        captured.extend(handlers)
+        return FakeOpener()
+
+    monkeypatch.setattr(MODULE, "build_opener", fake_build_opener)
+    with pytest.raises(OSError, match="intentionally blocked"):
+        MODULE.request_review(
+            "http://127.0.0.1:11434", "qwen2.5-coder:1.5b", "test prompt"
+        )
+    assert any(
+        isinstance(handler, MODULE.ProxyHandler) and handler.proxies == {}
+        for handler in captured
+    )
+
+
 def test_ollama_runtime_archive_is_version_pinned_and_checksum_verified() -> None:
     workflow = SCRIPT.parents[1] / ".github" / "workflows" / "ollama-local-review.yml"
     content = workflow.read_text(encoding="utf-8")
