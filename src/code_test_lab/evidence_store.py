@@ -270,7 +270,7 @@ def capture_stream(output_path: Path, max_bytes: int = MAX_FILE_BYTES) -> bool:
         raise EvidenceStoreError(f"Unable to capture execution output: {exc}") from exc
     if truncated:
         marker = output_path.with_name(output_path.name + ".truncated")
-        marker.write_text("true\\n", encoding="ascii")
+        marker.write_text("true\n", encoding="ascii")
         print(f"Evidence log truncated at {max_bytes} bytes: {output_path.name}", file=sys.stderr)
     return truncated
 
