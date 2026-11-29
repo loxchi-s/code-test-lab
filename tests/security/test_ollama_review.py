@@ -26,6 +26,22 @@ def _finding(**overrides: object) -> dict[str, object]:
     return finding
 
 
+def _review_result(findings: list[dict[str, object]]) -> dict[str, object]:
+    categories = sorted(MODULE.CATEGORIES)
+    present = {finding["category"] for finding in findings}
+    return {
+        "findings": findings,
+        "assessments": [
+            {
+                "category": category,
+                "status": "candidate_reported" if category in present else "no_candidate",
+                "summary": "Inspected the changed code for this architecture dimension.",
+            }
+            for category in categories
+        ],
+    }
+
+
 def test_extract_added_lines_tracks_new_file_line_numbers() -> None:
     diff = (
         "diff --git a/src/domain.py b/src/domain.py\n"
@@ -99,7 +115,7 @@ def test_validate_findings_rejects_oversized_text_fields(
     field: str, value: str
 ) -> None:
     findings, rejected = MODULE.validate_findings(
-        {"findings": [_finding(**{field: value})]},
+        _review_result([_finding(**{field: value})]),
         {"src/domain.py": {12: "from database import Session"}},
     )
     assert findings == []
@@ -109,7 +125,7 @@ def test_validate_findings_rejects_oversized_text_fields(
 def test_validate_findings_enforces_schema_finding_limit() -> None:
     with pytest.raises(ValueError, match="more than 5 findings"):
         MODULE.validate_findings(
-            {"findings": [_finding() for _ in range(MODULE.MAX_FINDINGS + 1)]},
+            _review_result([_finding() for _ in range(MODULE.MAX_FINDINGS + 1)]),
             {"src/domain.py": {12: "from database import Session"}},
         )
 
@@ -117,7 +133,7 @@ def test_validate_findings_enforces_schema_finding_limit() -> None:
 def test_validate_findings_reports_rejection_reason_counts() -> None:
     reasons: dict[str, int] = {}
     findings, rejected = MODULE.validate_findings(
-        {"findings": [_finding(file="src/untouched.py")]},
+        _review_result([_finding(file="src/untouched.py")]),
         {"src/domain.py": {12: "from database import Session"}},
         reasons,
     )
@@ -145,7 +161,7 @@ def test_load_diff_rejects_deletion_only_changes(tmp_path: Path) -> None:
 
 def test_validate_findings_discards_unmodified_file_reference() -> None:
     findings, rejected = MODULE.validate_findings(
-        {"findings": [_finding(file="src/untouched.py")]},
+        _review_result([_finding(file="src/untouched.py")]),
         {"src/domain.py": {12: "from database import Session"}},
     )
     assert findings == []
@@ -154,7 +170,7 @@ def test_validate_findings_discards_unmodified_file_reference() -> None:
 
 def test_validate_findings_rejects_context_line_not_added_to_diff() -> None:
     findings, rejected = MODULE.validate_findings(
-        {"findings": [_finding(line=11)]},
+        _review_result([_finding(line=11)]),
         {"src/domain.py": {12: "from database import Session"}},
     )
     assert findings == []
@@ -164,7 +180,7 @@ def test_validate_findings_rejects_context_line_not_added_to_diff() -> None:
 @pytest.mark.parametrize("line", [0, -1, True, "12"])
 def test_validate_findings_rejects_invalid_line_number(line: object) -> None:
     findings, rejected = MODULE.validate_findings(
-        {"findings": [_finding(line=line)]},
+        _review_result([_finding(line=line)]),
         {"src/domain.py": {12: "from database import Session"}},
     )
     assert findings == []
@@ -174,7 +190,7 @@ def test_validate_findings_rejects_invalid_line_number(line: object) -> None:
 def test_validate_findings_attaches_canonical_source_evidence() -> None:
     finding = _finding()
     findings, rejected = MODULE.validate_findings(
-        {"findings": [finding]},
+        _review_result([finding]),
         {"src/domain.py": {12: "from database import Session"}},
     )
     assert findings == [
@@ -186,7 +202,7 @@ def test_validate_findings_attaches_canonical_source_evidence() -> None:
 def test_validate_findings_uses_exact_line_when_duplicate_source_lines_exist() -> None:
     finding = _finding(line=20)
     findings, rejected = MODULE.validate_findings(
-        {"findings": [finding]},
+        _review_result([finding]),
         {
             "src/domain.py": {
                 12: "from database import Session",
@@ -204,7 +220,7 @@ def test_validate_findings_keeps_valid_items_and_counts_invalid_items() -> None:
     valid = _finding()
     invalid = _finding(file="src/main.rs")
     findings, rejected = MODULE.validate_findings(
-        {"findings": [valid, invalid]},
+        _review_result([valid, invalid]),
         {"src/domain.py": {12: "from database import Session"}},
     )
     assert findings == [
