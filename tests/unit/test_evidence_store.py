@@ -175,3 +175,27 @@ def test_verification_detects_unchecksummed_extra_file(tmp_path: Path) -> None:
         "unchecksummed files" in error
         for error in verify_evidence_bundle(evidence)
     )
+
+
+def test_nested_manifest_named_files_are_included_in_bundle(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    nested = evidence / "nested"
+    nested.mkdir(parents=True)
+    (nested / "manifest.json").write_text("payload\n", encoding="utf-8")
+
+    manifest = create_evidence_bundle(evidence, {"run": {"id": "nested"}})
+
+    assert any(item["path"] == "nested/manifest.json" for item in manifest["files"])
+    assert verify_evidence_bundle(evidence) == []
+
+
+def test_verification_bounds_manifest_control_file_size(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    create_evidence_bundle(evidence, {"run": {"id": "bounded"}})
+    (evidence / "manifest.json").write_bytes(b" " * (1024 * 1024 + 1))
+
+    assert any(
+        "Control file exceeds" in error
+        for error in verify_evidence_bundle(evidence)
+    )
