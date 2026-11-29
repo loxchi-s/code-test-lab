@@ -404,6 +404,7 @@ jobs:
           git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
           git diff --no-ext-diff --unified=0 "$BASE_SHA...$HEAD_SHA" -- \
             scripts/ollama_review.py \
+            scripts/render_ollama_review.py \
             .github/workflows/ollama-local-review.yml \
             .github/workflows/ci.yml Dockerfile docs/ollama-local-architecture-review.md \
             > "$RUNNER_TEMP/review.diff"
@@ -446,6 +447,8 @@ jobs:
           assert len(report["findings"]) <= 100
           assert isinstance(report["rejected_findings"], int)
           assert 0 <= report["rejected_findings"] <= 100
+          assert isinstance(report["rejection_reasons"], dict)
+          assert sum(report["rejection_reasons"].values()) == report["rejected_findings"]
           assert path.with_suffix(".md").is_file()
           assert path.with_suffix(".sarif").is_file()
           if report["rejected_findings"]:
