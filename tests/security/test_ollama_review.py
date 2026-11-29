@@ -373,11 +373,12 @@ def test_validate_findings_rejects_duplicate_category_coverage() -> None:
         MODULE.validate_findings(result, {"src/domain.py": {}})
 
 
-def test_validate_findings_rejects_candidate_status_without_anchored_finding() -> None:
+def test_validate_findings_keeps_model_declared_candidate_status_unverified() -> None:
     result = _review_result([])
     result["assessments"][0]["status"] = "candidate_reported"
-    with pytest.raises(ValueError, match="does not match"):
-        MODULE.validate_findings(result, {"src/domain.py": {}})
+    findings, rejected = MODULE.validate_findings(result, {"src/domain.py": {}})
+    assert findings == []
+    assert rejected == 0
 
 
 def test_validate_findings_accepts_all_five_model_declared_no_candidate_statuses() -> None:
