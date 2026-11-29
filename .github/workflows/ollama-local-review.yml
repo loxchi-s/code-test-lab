@@ -1,0 +1,145 @@
+name: Ollama Local Architecture Review (Experimental)
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Local Ollama model tag"
+        required: true
+        default: "qwen2.5-coder:1.5b"
+        type: string
+      base_ref:
+        description: "Branch to compare against"
+        required: true
+        default: "feat/evidence-artifact-store"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ollama-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ollama-review:
+    name: Ollama review (manual, non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Validate inputs
+        env:
+          MODEL: ${{ inputs.model }}
+          BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          if [[ ! "$MODEL" =~ ^[A-Za-z0-9._:-]{1,100}$ ]]; then
+            echo "::error::Invalid model tag"
+            exit 2
+          fi
+          if [[ ! "$BASE_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || ! git check-ref-format --branch "$BASE_REF" >/dev/null 2>&1; then
+            echo "::error::Invalid base ref"
+            exit 2
+          fi
+
+      - name: Install pinned Ollama runtime archive
+        run: |
+          archive="$RUNNER_TEMP/ollama-linux-amd64.tar.zst"
+          curl --fail --silent --show-error --location \
+            https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-amd64.tar.zst \
+            --output "$archive"
+          echo "8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f  $archive" \
+            | sha256sum --check
+          sudo tar --zstd -xf "$archive" -C /usr/local
+          test -x /usr/local/bin/ollama
+          ollama --version | grep -F "0.40.19"
+
+      - name: Start Ollama and download model
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          ready=false
+          for attempt in $(seq 1 30); do
+            echo "Waiting for Ollama server ($attempt/30)"
+            if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/ollama.log"
+            echo "::error::Ollama server did not become ready"
+            exit 1
+          fi
+          ollama pull "$MODEL"
+
+      - name: Collect bounded diff
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF"
+          git diff --no-ext-diff --unified=3 FETCH_HEAD...HEAD -- \
+            . ':!*.lock' ':!*.svg' > "$RUNNER_TEMP/review.diff"
+          bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
+          if (( bytes == 0 )); then
+            echo "::error::No diff found"
+            exit 2
+          fi
+          if (( bytes > 6144 )); then
+            echo "::error::Diff exceeds the 6 KiB review limit"
+            exit 2
+          fi
+
+      - name: Run architecture review
+        env:
+          MODEL: ${{ inputs.model }}
+          OLLAMA_HOST: http://127.0.0.1:11434
+        run: |
+          python scripts/ollama_review.py \
+            --diff "$RUNNER_TEMP/review.diff" \
+            --report "$RUNNER_TEMP/ollama-review.json" \
+            --model "$MODEL"
+
+      - name: Publish review summary
+        if: ${{ always() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/ollama-review.json" ]]; then
+            python - "$RUNNER_TEMP/ollama-review.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              report = json.load(stream)
+          print("# Ollama Architecture Review")
+          print()
+          print(f"Model: `{report['model']}`")
+          print(f"Findings: {len(report['findings'])}")
+          for finding in report["findings"]:
+              print()
+              print(f"## [{finding['severity']}] {finding['title']}")
+              print(f"- Category: {finding['category']}")
+              print(f"- Location: {finding['file']}:{finding['line']}")
+              print(f"- Evidence: {finding['evidence']}")
+              print(f"- Rationale: {finding['rationale']}")
+          PY
+          else
+            echo "Ollama review did not produce a report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload review evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.2
+        with:
+          name: ollama-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ollama-review.json
+          if-no-files-found: ignore
+          retention-days: 7

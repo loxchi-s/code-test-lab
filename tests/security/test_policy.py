@@ -797,9 +797,16 @@ def test_workflow_security_scans_are_independent_and_cover_merge_history() -> No
     assert "--redact" in command_tokens
     assert "--no-banner" in command_tokens
     assert (
-        '--log-opts=--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head'
+        '--log-opts=--full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head'
         in command_tokens
     )
+    log_opts = next(
+        token.removeprefix("--log-opts=")
+        for token in command_tokens
+        if token.startswith("--log-opts=")
+    )
+    assert "--all" not in shlex.split(log_opts)
+    assert "$trusted_head" in shlex.split(log_opts)
 
     actionlint_install = next(
         step for step in jobs["actionlint"]["steps"]
