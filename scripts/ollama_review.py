@@ -18,10 +18,16 @@ MAX_RESPONSE_BYTES = 1_048_576
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
 SEVERITIES = {"critical", "high", "medium", "low", "info"}
 SECRET_PATTERNS = (
-    re.compile("gh" + r"[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile("AK" + "IA" + r"[0-9A-Z]{16}"),
-    re.compile("-" * 5 + r"BEGIN (?:RSA |EC |OPENSSH )?" + "PRIVATE KEY" + "-" * 5),
-    re.compile(r"(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['\"][^'\"]{12,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\b(?:AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    re.compile(r"-{5}BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-{5}"),
+    re.compile(
+        r"(?i)(?:api[_-]?key|access[_-]?(?:token|key)|secret|password|passwd|"
+        r"client[_-]?secret|private[_-]?key)\s*[:=]\s*['\"][^'\"\n]{8,}"
+    ),
 )
 
 JSON_SCHEMA: dict[str, Any] = {
