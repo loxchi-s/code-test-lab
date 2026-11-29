@@ -83,6 +83,7 @@ jobs:
           fi
 
           cd "$trusted_dir"
+          # Scan the PR head full ancestry, not unrelated branches or remote refs.
           gitleaks git . \
             --config "$trusted_config" \
             --gitleaks-ignore-path "$trusted_ignore" \
@@ -90,7 +91,7 @@ jobs:
             --redact --no-banner \
             --report-format json \
             --report-path "$RUNNER_TEMP/gitleaks-report.json" \
-            --log-opts="--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head"
+            --log-opts="--full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head"
       - name: Upload redacted Gitleaks report
         if: ${{ always() }}
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.2
