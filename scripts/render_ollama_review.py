@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Render validated Ollama architecture findings as Markdown and SARIF."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+SEVERITY_LEVELS = {
+    "critical": "error", "high": "error", "medium": "warning",
+    "low": "note", "info": "note",
+}
+CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
+FINDING_FIELDS = {
+    "severity", "category", "title", "file", "line",
+    "evidence", "rationale", "recommendation",
+}
+
+
+def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
+    if report.get("schema_version") != 1:
+        raise ValueError("Unsupported review report schema version")
+    if report.get("review_type") != "experimental_non_blocking":
+        raise ValueError("Unexpected review type")
+    if not isinstance(report.get("model"), str) or not report["model"]:
+        raise ValueError("Report model is missing")
+    findings = report.get("findings")
+    rejected = report.get("rejected_findings")
+    if not isinstance(findings, list):
+        raise ValueError("Report findings must be a list")
+    if isinstance(rejected, bool) or not isinstance(rejected, int) or rejected < 0:
+        raise ValueError("Rejected finding count must be a non-negative integer")
+    for finding in findings:
+        if not isinstance(finding, dict) or set(finding) != FINDING_FIELDS:
+            raise ValueError("Finding does not match the validated finding schema")
+        if finding["severity"] not in SEVERITY_LEVELS:
+            raise ValueError("Finding has an unsupported severity")
+        if finding["category"] not in CATEGORIES:
+            raise ValueError("Finding has an unsupported category")
+        if not isinstance(finding["file"], str) or not finding["file"]:
+            raise ValueError("Finding file path is invalid")
+        if isinstance(finding["line"], bool) or not isinstance(finding["line"], int) or finding["line"] < 1:
+            raise ValueError("Finding line number is invalid")
+        for field in ("title", "evidence", "rationale", "recommendation"):
+            if not isinstance(finding[field], str) or not finding[field].strip():
+                raise ValueError(f"Finding {field} must be non-empty text")
+    return findings
+
+
+def _escape(value: str) -> str:
+    return html.escape(value, quote=False).replace("|", "&#124;")
+
+
+def _code_span(value: str) -> str:
+    return "`" + _escape(value).replace("`", "&#96;") + "`"
+
+
+def _fenced(value: str) -> str:
+    fence = "```"
+    while fence in value:
+        fence += "`"
+    return fence + "text\n" + _escape(value) + "\n" + fence
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    findings = _validate_report(report)
+    rejected = report["rejected_findings"]
+    status = "INCONCLUSIVE" if rejected else "ADVISORY"
+    lines = [
+        "# Ollama Architecture Review", "",
+        f"**Status:** {status}",
+        f"**Model:** {_code_span(report['model'])}",
+        f"**Validated findings:** {len(findings)}",
+        f"**Rejected model candidates:** {rejected}", "",
+    ]
+    if rejected:
+        lines.extend([
+            "> Model candidates failed deterministic evidence validation and were excluded. "
+            "This report is inconclusive and requires human review.", "",
+        ])
+    if not findings:
+        lines.extend([
+            "No findings passed the evidence validator. This is not evidence that the reviewed "
+            "code is safe or defect-free.", "",
+        ])
+    else:
+        lines.extend(["## Findings", ""])
+        for index, finding in enumerate(findings, start=1):
+            lines.extend([
+                f"### {index}. [{finding['severity'].upper()}] {_escape(finding['title'])}", "",
+                f"- Category: {_escape(finding['category'])}",
+                f"- Location: {_code_span(finding['file'])}:{finding['line']}", "",
+                "**Evidence**", "", _fenced(finding["evidence"]), "",
+                f"**Rationale:** {_escape(finding['rationale'])}", "",
+                f"**Recommendation:** {_escape(finding['recommendation'])}", "",
+            ])
+    lines.extend([
+        "---", "",
+        "Experimental, non-blocking model review; not merge approval. "
+        "Human review and deterministic checks remain authoritative.", "",
+    ])
+    return "\n".join(lines)
+
+
+def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
+    findings = _validate_report(report)
+    categories = sorted({item["category"] for item in findings})
+    rules = [{
+        "id": f"architecture/{category}",
+        "name": f"Architecture {category.title()}",
+        "shortDescription": {"text": f"Architecture review: {category}"},
+        "helpUri": "https://github.com/loxchi-s/code-test-lab/blob/main/docs/ollama-local-architecture-review.md",
+    } for category in categories]
+    results = [{
+        "ruleId": f"architecture/{item['category']}",
+        "level": SEVERITY_LEVELS[item["severity"]],
+        "message": {"text": (
+            f"{item['title']}\n\n{item['rationale']}\n\n"
+            f"Recommendation: {item['recommendation']}"
+        )},
+        "locations": [{
+            "physicalLocation": {
+                "artifactLocation": {"uri": quote(item["file"], safe="/-._~")},
+                "region": {"startLine": item["line"]},
+            }
+        }],
+        "properties": {
+            "severity": item["severity"],
+            "evidence": item["evidence"],
+            "reviewType": "experimental_non_blocking",
+        },
+    } for item in findings]
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "Ollama Local Architecture Review",
+                "rules": rules,
+            }},
+            "results": results,
+            "properties": {
+                "reviewType": "experimental_non_blocking",
+                "model": report["model"],
+                "rejectedFindings": report["rejected_findings"],
+                "reviewStatus": "inconclusive" if report["rejected_findings"] else "advisory",
+            },
+        }],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--markdown", required=True, type=Path)
+    parser.add_argument("--sarif", required=True, type=Path)
+    args = parser.parse_args()
+    report = json.loads(args.report.read_text(encoding="utf-8"))
+    if not isinstance(report, dict):
+        raise ValueError("Review report root must be an object")
+    markdown = render_markdown(report)
+    sarif = render_sarif(report)
+    args.markdown.parent.mkdir(parents=True, exist_ok=True)
+    args.sarif.parent.mkdir(parents=True, exist_ok=True)
+    args.markdown.write_text(markdown, encoding="utf-8")
+    args.sarif.write_text(json.dumps(sarif, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"Rendered {len(report['findings'])} finding(s) to Markdown and SARIF; "
+        f"{report['rejected_findings']} candidate(s) rejected"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"Review report rendering failed: {exc}") from exc
