@@ -39,8 +39,12 @@ A finding must include severity, category, title, changed file, positive line nu
 
 ## Running manually
 
+GitHub only exposes `workflow_dispatch` for workflows that exist on the repository's default branch. This PR targets `feat/evidence-artifact-store`, so the workflow cannot be dispatched until the workflow definition is also present on `main`. A companion change adds that entry point to the default branch.
+
+After that change is available:
+
 1. Open Actions → Ollama Local Architecture Review (Experimental).
-2. Select Run workflow on branch `feat/ollama-local-review-verified`.
+2. Select Run workflow and choose branch `feat/ollama-local-review-verified`.
 3. Set `base_ref` to the branch being compared, normally `feat/evidence-artifact-store`.
 4. Keep the default model for the initial experiment.
 5. Inspect the JSON artifact and compare every finding with the actual diff.
