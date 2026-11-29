@@ -246,6 +246,35 @@ def verify_evidence_bundle(evidence_dir: Path) -> list[str]:
     return errors
 
 
+
+def capture_stream(output_path: Path, max_bytes: int = MAX_FILE_BYTES) -> bool:
+    """Forward stdin to stdout while retaining at most max_bytes on disk."""
+    if max_bytes < 1 or max_bytes > MAX_FILE_BYTES:
+        raise EvidenceStoreError(f"Capture limit must be between 1 and {MAX_FILE_BYTES}")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    truncated = False
+    try:
+        with output_path.open("wb") as output:
+            while chunk := sys.stdin.buffer.read(64 * 1024):
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+                remaining = max_bytes - written
+                if remaining > 0:
+                    retained = chunk[:remaining]
+                    output.write(retained)
+                    written += len(retained)
+                if len(chunk) > remaining:
+                    truncated = True
+    except OSError as exc:
+        raise EvidenceStoreError(f"Unable to capture execution output: {exc}") from exc
+    if truncated:
+        marker = output_path.with_name(output_path.name + ".truncated")
+        marker.write_text("true\\n", encoding="ascii")
+        print(f"Evidence log truncated at {max_bytes} bytes: {output_path.name}", file=sys.stderr)
+    return truncated
+
+
 def _metadata_from_environment() -> dict[str, Any]:
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     server_url = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
@@ -285,14 +314,23 @@ def main() -> int:
     create_parser.add_argument("--output", type=Path, required=True)
     verify_parser = subparsers.add_parser("verify")
     verify_parser.add_argument("--evidence-dir", type=Path, required=True)
+    capture_parser = subparsers.add_parser("capture")
+    capture_parser.add_argument("--output", type=Path, required=True)
+    capture_parser.add_argument("--max-bytes", type=int, default=MAX_FILE_BYTES)
     args = parser.parse_args()
 
     try:
+        if args.command == "capture":
+            capture_stream(args.output, args.max_bytes)
+            return 0
         if args.command == "create":
-            manifest = create_evidence_bundle(
-                args.output,
-                _metadata_from_environment(),
-            )
+            metadata = _metadata_from_environment()
+            metadata["logs"] = {
+                "target_test_truncated": (
+                    args.output / "target-test.log.truncated"
+                ).is_file()
+            }
+            manifest = create_evidence_bundle(args.output, metadata)
             print(f"Created evidence manifest with {manifest['file_count']} files")
             return 0
         errors = verify_evidence_bundle(args.evidence_dir)
