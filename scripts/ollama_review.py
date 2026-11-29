@@ -210,7 +210,8 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
 
 def validate_findings(
     result: dict[str, Any], added_lines: dict[str, dict[int, str]]
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], int]:
+    """Keep only findings backed by exact changed-line evidence."""
     if set(result) != {"findings"} or not isinstance(result["findings"], list):
         raise ValueError("Review result must contain only a findings array")
     findings = result["findings"]
@@ -221,44 +222,47 @@ def validate_findings(
         "evidence", "rationale", "recommendation",
     }
     validated: list[dict[str, Any]] = []
+    rejected = 0
     for item in findings:
         if not isinstance(item, dict) or set(item) != required:
-            raise ValueError("Finding does not match the exact review schema")
+            rejected += 1
+            continue
         if not isinstance(item["severity"], str) or item["severity"] not in SEVERITIES:
-            raise ValueError("Finding has an invalid severity")
+            rejected += 1
+            continue
         if not isinstance(item["category"], str) or item["category"] not in CATEGORIES:
-            raise ValueError("Finding has an invalid architecture category")
+            rejected += 1
+            continue
         path = item["file"]
         if not isinstance(path, str) or path not in added_lines:
-            raise ValueError(f"Finding references file {path!r} outside the changed-file set")
+            rejected += 1
+            continue
         line_number = item["line"]
         if isinstance(line_number, bool) or not isinstance(line_number, int):
-            raise ValueError("Finding line must be an integer")
-        for field in ("title", "evidence", "rationale", "recommendation"):
-            value = item[field]
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"Finding field {field!r} must be non-empty text")
+            rejected += 1
+            continue
+        if any(
+            not isinstance(item[field], str) or not item[field].strip()
+            for field in ("title", "evidence", "rationale", "recommendation")
+        ):
+            rejected += 1
+            continue
         evidence = item["evidence"]
         matching_lines = [
             number for number, source_line in added_lines[path].items()
             if source_line == evidence
         ]
         if not matching_lines:
-            raise ValueError(
-                "Finding evidence does not match any entire added source line exactly"
-            )
+            rejected += 1
+            continue
         if line_number not in matching_lines:
             if len(matching_lines) != 1:
-                raise ValueError(
-                    "Finding line is inaccurate and exact evidence is ambiguous"
-                )
-            # A unique exact source-line match is stronger evidence than a model-
-            # generated line number. Canonicalize the location; never accept
-            # partial, fabricated, or ambiguous evidence.
+                rejected += 1
+                continue
             item = dict(item)
             item["line"] = matching_lines[0]
         validated.append(item)
-    return validated
+    return validated, rejected
 
 
 def main() -> int:
@@ -272,12 +276,13 @@ def main() -> int:
         model,
         build_prompt(diff),
     )
-    findings = validate_findings(result, changed_paths)
+    findings, rejected_findings = validate_findings(result, changed_paths)
     report = {
         "schema_version": 1,
         "model": model,
         "review_type": "experimental_non_blocking",
         "findings": findings,
+        "rejected_findings": rejected_findings,
     }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
