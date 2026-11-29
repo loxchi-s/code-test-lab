@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 MAX_DIFF_BYTES = 6_144
 MAX_RESPONSE_BYTES = 1_048_576
@@ -189,7 +189,7 @@ def request_review(host: str, model: str, prompt: str) -> dict[str, Any]:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    opener = build_opener(RejectRedirectHandler())
+    opener = build_opener(ProxyHandler({}), RejectRedirectHandler())
     with opener.open(request, timeout=240) as response:
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
