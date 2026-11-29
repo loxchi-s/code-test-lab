@@ -5,6 +5,7 @@ WORKDIR /workspace
 
 COPY pyproject.toml README.md Dockerfile ./
 COPY src ./src
+COPY scripts ./scripts
 COPY tests ./tests
 COPY docs ./docs
 COPY config ./config
