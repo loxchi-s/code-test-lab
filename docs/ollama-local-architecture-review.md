@@ -68,5 +68,5 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 - JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, accepted findings, and rejected-candidate count.
 - Markdown is the human-readable review summary and is also published to the Actions job summary.
 - SARIF 2.1.0 is a static-analysis interchange format suitable for compatible code-scanning tools. This workflow currently stores SARIF as an artifact; it does not upload it to GitHub Code Scanning.
-- If model candidates fail exact changed-line evidence validation, Markdown and SARIF metadata mark the review as inconclusive. Rejected candidates are never promoted to findings.
+- If model candidates fail exact changed-line evidence validation, Markdown and SARIF metadata mark the review as inconclusive and include categorized rejection counts (for example, unknown file, evidence mismatch, or ambiguous location). Rejected candidates are never promoted to findings.
 - Zero accepted findings do not establish that the reviewed code is safe or defect-free.
