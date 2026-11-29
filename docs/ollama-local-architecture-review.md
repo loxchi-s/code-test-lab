@@ -40,12 +40,12 @@ A finding must include severity, category, title, changed file, positive line nu
 ## Running manually
 
 1. Open Actions → Ollama Local Architecture Review (Experimental).
-2. Select Run workflow on branch `feat/ollama-local-architecture-review`.
+2. Select Run workflow on branch `feat/ollama-local-review-verified`.
 3. Set `base_ref` to the branch being compared, normally `feat/evidence-artifact-store`.
 4. Keep the default model for the initial experiment.
 5. Inspect the JSON artifact and compare every finding with the actual diff.
 
-Do not run this workflow until GitHub Actions usage has been checked and remains below the user's 90% resource ceiling.
+This workflow uses a standard GitHub-hosted runner. Review actual Actions usage after the run; do not assume hosted execution is unlimited or cost-free.
 
 ## Acceptance criteria before promotion
 
