@@ -46,15 +46,15 @@ def test_extract_added_lines_tracks_new_file_line_numbers() -> None:
     }
 
 
-def test_extract_added_lines_keeps_added_lines_starting_with_plus() -> None:
+def test_extract_added_lines_keeps_added_lines_that_look_like_headers() -> None:
     diff = (
         "+++ b/src/flags.py\n"
         "@@ -1 +1 @@\n"
         "-old\n"
-        "+++feature_flag\n"
+        "+++ b/not-a-file-header\n"
     )
     assert MODULE.extract_added_lines(diff) == {
-        "src/flags.py": {1: "++feature_flag"}
+        "src/flags.py": {1: "++ b/not-a-file-header"}
     }
 
 
