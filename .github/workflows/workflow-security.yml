@@ -83,12 +83,21 @@ jobs:
           fi
 
           cd "$trusted_dir"
+          set +e
           gitleaks git . \
             --config "$trusted_config" \
             --gitleaks-ignore-path "$trusted_ignore" \
             --ignore-gitleaks-allow \
             --redact --no-banner \
+            --report-format json \
+            --report-path "$RUNNER_TEMP/gitleaks-report.json" \
             --log-opts="--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head"
+          scan_status=$?
+          if [ -s "$RUNNER_TEMP/gitleaks-report.json" ]; then
+            jq -r '.[] | "Gitleaks rule=\(.RuleID) file=\(.File) line=\(.StartLine)"' \
+              "$RUNNER_TEMP/gitleaks-report.json"
+          fi
+          exit "$scan_status"
 
   zizmor:
     name: GitHub Actions security audit
