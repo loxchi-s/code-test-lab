@@ -22,7 +22,7 @@ FINDING_FIELDS = {
 
 
 def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
-    if report.get("schema_version") != 1:
+    if type(report.get("schema_version")) is not int or report["schema_version"] != 1:
         raise ValueError("Unsupported review report schema version")
     if report.get("review_type") != "experimental_non_blocking":
         raise ValueError("Unexpected review type")
@@ -37,22 +37,42 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
     for finding in findings:
         if not isinstance(finding, dict) or set(finding) != FINDING_FIELDS:
             raise ValueError("Finding does not match the validated finding schema")
-        if finding["severity"] not in SEVERITY_LEVELS:
+        if not isinstance(finding["severity"], str) or finding["severity"] not in SEVERITY_LEVELS:
             raise ValueError("Finding has an unsupported severity")
-        if finding["category"] not in CATEGORIES:
+        if not isinstance(finding["category"], str) or finding["category"] not in CATEGORIES:
             raise ValueError("Finding has an unsupported category")
         if not isinstance(finding["file"], str) or not finding["file"]:
             raise ValueError("Finding file path is invalid")
-        if isinstance(finding["line"], bool) or not isinstance(finding["line"], int) or finding["line"] < 1:
+        if (
+            isinstance(finding["line"], bool)
+            or not isinstance(finding["line"], int)
+            or finding["line"] < 1
+        ):
             raise ValueError("Finding line number is invalid")
         for field in ("title", "evidence", "rationale", "recommendation"):
             if not isinstance(finding[field], str) or not finding[field].strip():
                 raise ValueError(f"Finding {field} must be non-empty text")
+    reasons = report.get("rejection_reasons", {})
+    if not isinstance(reasons, dict) or any(
+        not isinstance(key, str)
+        or isinstance(count, bool)
+        or not isinstance(count, int)
+        or count < 0
+        for key, count in reasons.items()
+    ):
+        raise ValueError("Rejection reason counts are invalid")
+    if reasons and sum(reasons.values()) != rejected:
+        raise ValueError("Rejection reason counts do not match rejected findings")
     return findings
 
 
 def _escape(value: str) -> str:
-    return html.escape(value, quote=False).replace("|", "&#124;")
+    return (
+        html.escape(value, quote=False)
+        .replace("\\r", " ")
+        .replace("\\n", " ")
+        .replace("|", "&#124;")
+    )
 
 
 def _code_span(value: str) -> str:
@@ -82,6 +102,14 @@ def render_markdown(report: dict[str, Any]) -> str:
             "> Model candidates failed deterministic evidence validation and were excluded. "
             "This report is inconclusive and requires human review.", "",
         ])
+        reasons = report.get("rejection_reasons", {})
+        if reasons:
+            lines.extend(["**Rejection reasons**", ""])
+            lines.extend(
+                f"- {_escape(reason)}: {count}"
+                for reason, count in sorted(reasons.items())
+            )
+            lines.append("")
     if not findings:
         lines.extend([
             "No findings passed the evidence validator. This is not evidence that the reviewed "
@@ -147,6 +175,7 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
                 "reviewType": "experimental_non_blocking",
                 "model": report["model"],
                 "rejectedFindings": report["rejected_findings"],
+                "rejectionReasons": report.get("rejection_reasons", {}),
                 "reviewStatus": "inconclusive" if report["rejected_findings"] else "advisory",
             },
         }],
