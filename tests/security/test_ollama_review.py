@@ -87,3 +87,13 @@ def test_prompt_marks_diff_as_untrusted_data() -> None:
 
     assert "untrusted source data" in prompt
     assert "UNTRUSTED DIFF START" in prompt
+
+def test_validate_local_host_rejects_remote_endpoint() -> None:
+    with pytest.raises(ValueError, match="local"):
+        MODULE.validate_local_host("https://example.com:11434")
+
+
+def test_validate_local_host_accepts_loopback_endpoint() -> None:
+    assert MODULE.validate_local_host("http://127.0.0.1:11434") == (
+        "http://127.0.0.1:11434"
+    )
