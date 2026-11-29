@@ -15,6 +15,7 @@ SEVERITY_LEVELS = {
     "low": "note", "info": "note",
 }
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
+ASSESSMENT_STATUSES = {"candidate_reported", "no_candidate"}
 FINDING_FIELDS = {
     "severity", "category", "title", "file", "line",
     "evidence", "rationale", "recommendation",
@@ -32,6 +33,28 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
     rejected = report.get("rejected_findings")
     if not isinstance(findings, list):
         raise ValueError("Report findings must be a list")
+    assessments = report.get("assessments")
+    if not isinstance(assessments, list) or len(assessments) != len(CATEGORIES):
+        raise ValueError("Report must include all five architecture category assessments")
+    assessed_categories: set[str] = set()
+    for assessment in assessments:
+        if (
+            not isinstance(assessment, dict)
+            or set(assessment) != {"category", "status", "summary"}
+            or not isinstance(assessment.get("category"), str)
+            or assessment["category"] not in CATEGORIES
+            or not isinstance(assessment.get("status"), str)
+            or assessment["status"] not in ASSESSMENT_STATUSES
+            or not isinstance(assessment.get("summary"), str)
+            or not assessment["summary"].strip()
+            or len(assessment["summary"]) > 300
+        ):
+            raise ValueError("Report contains an invalid category assessment")
+        if assessment["category"] in assessed_categories:
+            raise ValueError("Report contains a duplicate architecture category assessment")
+        assessed_categories.add(assessment["category"])
+    if assessed_categories != CATEGORIES:
+        raise ValueError("Report does not cover all five architecture categories")
     if isinstance(rejected, bool) or not isinstance(rejected, int) or rejected < 0:
         raise ValueError("Rejected finding count must be a non-negative integer")
     for finding in findings:
@@ -69,6 +92,12 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
         raise ValueError("Rejection reason counts are invalid")
     if reasons and sum(reasons.values()) != rejected:
         raise ValueError("Rejection reason counts do not match rejected findings")
+    accepted_categories = {finding["category"] for finding in findings}
+    for assessment in assessments:
+        if (assessment["status"] == "candidate_reported") != (
+            assessment["category"] in accepted_categories
+        ):
+            raise ValueError("Category assessment status does not match source-anchored candidates")
     return findings
 
 
@@ -103,6 +132,22 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"**Model:** {_code_span(report['model'])}",
         f"**Source-line-anchored model candidates:** {len(findings)}",
         f"**Rejected model candidates:** {rejected}", "",
+        "## Model-declared category coverage", "",
+        "| Dimension | Model status | Model summary |",
+        "|---|---|---|",
+        *[
+            "| "
+            + _escape(item["category"])
+            + " | "
+            + _escape(item["status"])
+            + " | "
+            + _escape(item["summary"])
+            + " |"
+            for item in sorted(report["assessments"], key=lambda item: item["category"])
+        ],
+        "",
+        "> Coverage is self-reported by the model and is not independently verified. "
+        "A no_candidate status is not proof that the dimension is defect-free.", "",
         "> The validator checks only that each location is an exact added source line. "
         "It does not verify the model's rationale, recommendation, category, or severity. "
         "Every candidate must be independently reviewed by a human; "
@@ -193,6 +238,8 @@ def render_sarif(report: dict[str, Any]) -> dict[str, Any]:
                 "model": report["model"],
                 "rejectedFindings": report["rejected_findings"],
                 "rejectionReasons": report.get("rejection_reasons", {}),
+                "categoryAssessments": report["assessments"],
+                "coverageStatus": "model_declared_unverified",
                 "reviewStatus": "human_review_required",
             },
         }],
