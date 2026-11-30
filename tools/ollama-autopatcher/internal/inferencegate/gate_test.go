@@ -166,8 +166,7 @@ func TestNewRejectsNilDependencies(t *testing.T) {
 	}
 }
 
-
-func TestNewRejectsTypedNilDependency(t *testing.T) {
+func TestNewRejectsTypedNilDependency/(t *testing.T) {
 	var inspector *fakeInspector
 	_, err := New(inspector, &fakeRenderer{}, &fakeEstimator{}, &fakeGenerator{})
 	if err == nil {
@@ -178,8 +177,8 @@ func TestNewRejectsTypedNilDependency(t *testing.T) {
 func TestGenerateRejectsOversizedRenderInputBeforeInspection(t *testing.T) {
 	gate, inspector, _, _, generator := newTestGate(t)
 	_, err := gate.Generate(context.Background(), Request{
-		Model: "model:latest",
-		Input: PromptInput{User: strings.Repeat("x", maxRenderInputBytes+1)},
+		Model:      "model:latest",
+		Input:      PromptInput{User: strings.Repeat("x", maxRenderInputBytes+1)},
 		NumPredict: 128, SafetyReserve: 64,
 	})
 	if err == nil || inspector.calls != 0 || generator.calls != 0 {

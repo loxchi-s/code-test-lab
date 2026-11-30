@@ -16,9 +16,9 @@ import (
 const MaxTokenizerAssetBytes = 16 << 20
 
 var (
-	modelTagPattern  = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,200}$`)
-	sha256Pattern    = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
-	revisionPattern  = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
+	modelTagPattern = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,200}$`)
+	sha256Pattern   = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
+	revisionPattern = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
 )
 
 // Identity binds a tokenizer asset to the exact Ollama model and prompt template.

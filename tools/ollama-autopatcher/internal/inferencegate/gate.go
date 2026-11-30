@@ -179,4 +179,3 @@ func isNil(value any) bool {
 		return false
 	}
 }
-

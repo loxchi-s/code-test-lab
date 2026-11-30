@@ -16,14 +16,14 @@ import (
 type fixedEstimator struct{}
 
 func (fixedEstimator) EstimateTokens(string) (int, error) { return 3, nil }
-func (fixedEstimator) Name() string { return "adapter-test-estimator" }
+func (fixedEstimator) Name() string                       { return "adapter-test-estimator" }
 
 func TestAdapterImplementsInferencePortsAgainstLoopbackOllamaAPI(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/tags", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"models": []any{map[string]string{
-				"name": "model:latest",
+				"name":   "model:latest",
 				"digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			}},
 		})
@@ -39,9 +39,9 @@ func TestAdapterImplementsInferencePortsAgainstLoopbackOllamaAPI(t *testing.T) {
 	})
 	mux.HandleFunc("/api/generate", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
-			Model string `json:"model"`
-			Raw bool `json:"raw"`
-			Stream bool `json:"stream"`
+			Model  string `json:"model"`
+			Raw    bool   `json:"raw"`
+			Stream bool   `json:"stream"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -52,12 +52,12 @@ func TestAdapterImplementsInferencePortsAgainstLoopbackOllamaAPI(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"model": "model:latest",
-			"response": "candidate",
-			"done": true,
-			"done_reason": "stop",
+			"model":             "model:latest",
+			"response":          "candidate",
+			"done":              true,
+			"done_reason":       "stop",
 			"prompt_eval_count": 3,
-			"eval_count": 2,
+			"eval_count":        2,
 		})
 	})
 	server := httptest.NewServer(mux)
