@@ -1,6 +1,8 @@
 package sourcelocator
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,5 +117,24 @@ func TestExtractWindowAcceptsAbsolutePathInsideWorkspace(t *testing.T) {
 	}
 	if got.Path != "inside.py" || got.Text != "beta" {
 		t.Fatalf("unexpected window: %+v", got)
+	}
+}
+
+func TestExtractWindowPreservesCRLFAndReturnsSourceHash(t *testing.T) {
+	root := t.TempDir()
+	source := []byte("one\r\ntwo\r\nthree\r\n")
+	if err := os.WriteFile(filepath.Join(root, "windows.py"), source, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ExtractWindow(root, `File "windows.py", line 2`, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "one\r\ntwo\r\nthree" {
+		t.Fatalf("source window line endings changed: %q", got.Text)
+	}
+	wantHash := sha256.Sum256(source)
+	if got.SourceSHA256 != hex.EncodeToString(wantHash[:]) {
+		t.Fatalf("unexpected source hash: %q", got.SourceSHA256)
 	}
 }
