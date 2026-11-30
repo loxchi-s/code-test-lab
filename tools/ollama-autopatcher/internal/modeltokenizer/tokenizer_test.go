@@ -117,3 +117,35 @@ func TestEstimatorConcurrentUse(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestValidateModelRequiresExactIdentity(t *testing.T) {
+	data := fixture(t)
+	identity := validIdentity(data)
+	template := "system: {{ .System }}\nuser: {{ .Prompt }}"
+	templateHash := sha256.Sum256([]byte(template))
+	identity.TemplateSHA256 = hex.EncodeToString(templateHash[:])
+	estimator, err := Load(bytes.NewReader(data), identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := estimator.ValidateModel(identity.ModelTag, strings.ToUpper(identity.ModelDigest), template); err != nil {
+		t.Fatalf("matching identity rejected: %v", err)
+	}
+	cases := []struct {
+		name string
+		tag string
+		digest string
+		template string
+	}{
+		{"model tag", "other:latest", identity.ModelDigest, template},
+		{"model digest", identity.ModelTag, strings.Repeat("d", 64), template},
+		{"template", identity.ModelTag, identity.ModelDigest, template + " changed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := estimator.ValidateModel(tc.tag, tc.digest, tc.template); err == nil {
+				t.Fatal("expected mismatched model identity to be rejected")
+			}
+		})
+	}
+}
