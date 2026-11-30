@@ -31,6 +31,10 @@ The orchestration layer depends on ports. Linux adapters implement those ports. 
 
 The Linux adapter additionally requires runtime source directories to be root-owned and not group/world writable. The staged workspace directory must be owned by the current effective user and inaccessible to group/other. These checks are conservative preconditions, not a complete integrity proof for the contents below each directory. The non-Linux implementation reports the capability as unsupported.
 
+The pinned Bubblewrap v0.11.1 source provides `--ro-bind-fd FD DEST` and `--bind-fd FD DEST`. Its implementation resolves `/proc/self/fd/FD`, performs the bind mount, then compares `fstat(FD)` with `lstat(DEST)` to detect a source substitution race before closing the FD. This is preferable to passing host path strings. The future adapter must pin the expected Bubblewrap version/feature set and map each runtime descriptor to `--ro-bind-fd` and the workspace descriptor to `--bind-fd`; it must not accept arbitrary caller-provided argv. Source: https://github.com/containers/bubblewrap/blob/v0.11.1/bubblewrap.c
+
+The same pinned source shows `--block-fd` is read after privileged setup operations and privilege dropping, before Bubblewrap proceeds to the child execution path. This is compatible with the planned start barrier only if an integration test verifies that the blocked launcher is already in the target cgroup and that all subsequently created descendants inherit that membership before the gate is released. Source ordering alone is not runtime proof.
+
 No mount operation is implemented here. In particular, the future Bubblewrap adapter must demonstrate how it passes and references these pinned descriptors without reopening mutable host pathnames, must apply read-only flags to runtime mounts, and must keep the workspace writable only at `/workspace`. Until that adapter and runtime integration tests exist, this package does not provide a process sandbox.
 
 ## Typed mount-plan policy
