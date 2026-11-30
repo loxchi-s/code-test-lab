@@ -23,7 +23,7 @@ FINDING_FIELDS = {
 
 
 def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
-    if type(report.get("schema_version")) is not int or report["schema_version"] != 2:
+    if type(report.get("schema_version")) is not int or report["schema_version"] != 3:
         raise ValueError("Unsupported review report schema version")
     if report.get("review_type") != "experimental_non_blocking":
         raise ValueError("Unexpected review type")
