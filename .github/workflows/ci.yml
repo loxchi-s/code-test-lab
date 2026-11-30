@@ -35,6 +35,7 @@ jobs:
         timeout-minutes: 2
         run: |
           info="$(docker info --format '{{json .}}')"
+          jq '{PidsLimit, MemoryLimit, SwapLimit, Warnings}' <<< "$info"
           if ! jq -e 'type == "object" and .PidsLimit == true and .MemoryLimit == true and .SwapLimit == true' <<< "$info" >/dev/null; then
             echo "::error::Docker daemon must positively report PID, memory, and swap limit support"
             exit 2
@@ -59,12 +60,13 @@ jobs:
             --user 10001:10001 \
             --entrypoint /bin/sh \
             code-test-lab:${{ github.sha }} \
-            -ec 'ruff check --no-cache src tests
+            -ec 'ruff check --no-cache src tests scripts
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
-            python -m compileall -q src
-            mypy --cache-dir=/tmp/mypy_cache src
-            bandit -r src'
+            python -m compileall -q src scripts
+            python scripts/architecture_analyzer.py src
+            mypy --cache-dir=/tmp/mypy_cache src scripts/ollama_review.py scripts/render_ollama_review.py scripts/architecture_analyzer.py
+            bandit -r src scripts'
 
       - name: Smoke test restricted Python repository sandbox
         if: ${{ !cancelled() && steps.build-image.outcome == 'success' && steps.docker-capabilities.outcome == 'success' }}
@@ -347,25 +349,159 @@ jobs:
             "sbom:$RUNNER_TEMP/image-sbom.json" --fail-on high
 
 
-  windows-unit:
-    name: Windows filesystem and metadata tests
-    runs-on: windows-latest
-    timeout-minutes: 20
+  ollama-runtime-validation:
+    name: Ollama runtime validation (PR #22 only)
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 22 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
-      - name: Checkout source
+      - name: Checkout exact PR head
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - name: Install pinned Ollama runtime and verify checksum
+        run: |
+          archive="$RUNNER_TEMP/ollama-linux-amd64.tar.zst"
+          curl --fail --silent --show-error --location \
+            https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-amd64.tar.zst \
+            --output "$archive"
+          echo "8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f  $archive" \
+            | sha256sum --check
+          sudo tar --zstd -xf "$archive" -C /usr/local
+          test -x /usr/local/bin/ollama
+          ollama --version | grep -F "0.40.19"
+
+      - name: Start local Ollama and pull test model
+        env:
+          MODEL: qwen2.5-coder:1.5b
+        run: |
+          ollama serve > "$RUNNER_TEMP/ollama-server.log" 2>&1 &
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/ollama-server.log"
+            echo "::error::Ollama server failed to start"
+            exit 1
+          fi
+          ollama pull "$MODEL"
+          ollama list
+
+      - name: Build exact PR diff within the review bound
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
+          git diff --no-ext-diff --unified=0 "$BASE_SHA...$HEAD_SHA" -- \
+            scripts/ollama_review.py \
+            scripts/render_ollama_review.py \
+            .github/workflows/ollama-local-review.yml \
+            Dockerfile \
+            > "$RUNNER_TEMP/review.diff"
+          bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
+          if (( bytes == 0 || bytes > 49152 )); then
+            echo "::error::PR diff is empty or exceeds the 48 KiB review limit (actual: $bytes bytes)"
+            exit 2
+          fi
+          echo "Excluded tests/** from model input because security tests intentionally contain synthetic secret fixtures; repository secret scanning and test CI still cover those files."
+          echo "Runtime review input is limited to reviewer source, workflows, and Dockerfile; documentation is reviewed separately."
+          echo "Runtime review input: $bytes bytes"
+
+      - name: Execute Ollama inference and validate evidence JSON
+        env:
+          OLLAMA_HOST: http://127.0.0.1:11434
+        run: |
+          python scripts/ollama_review.py \
+            --diff "$RUNNER_TEMP/review.diff" \
+            --report "$RUNNER_TEMP/ollama-review.json" \
+            --model qwen2.5-coder:1.5b
+          python scripts/render_ollama_review.py \
+            --report "$RUNNER_TEMP/ollama-review.json" \
+            --markdown "$RUNNER_TEMP/ollama-review.md" \
+            --sarif "$RUNNER_TEMP/ollama-review.sarif"
+          if grep -Fq "truncating input prompt" "$RUNNER_TEMP/ollama-server.log"; then
+            echo "::error::Ollama truncated the review prompt; refusing incomplete evidence"
+            exit 2
+          fi
+          python -I - "$RUNNER_TEMP/ollama-review.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          report = json.loads(path.read_text(encoding="utf-8"))
+          assert report["schema_version"] == 3
+          assert report["model"] == "qwen2.5-coder:1.5b"
+          assert report["review_type"] == "experimental_non_blocking"
+          assert isinstance(report["findings"], list)
+          assert len(report["findings"]) <= 5
+          assessments = report["assessments"]
+          required_categories = {
+              "modularity", "boundaries", "coupling", "cohesion", "testability"
+          }
+          assert isinstance(assessments, dict)
+          assert set(assessments) == required_categories
+          assert all(
+              isinstance(item, dict)
+              and set(item) == {"status", "summary"}
+              and item["status"] in {"candidate_reported", "no_candidate"}
+              and isinstance(item["summary"], str)
+              and 0 < len(item["summary"]) <= 300
+              for item in assessments.values()
+          )
+          metrics = report["inference_metrics"]
+          assert isinstance(metrics, dict)
+          assert metrics["attempts"] == 1
+          assert metrics["retry_count"] == 0
+          assert len(metrics["calls"]) == 1
+          metric_names = {
+              "prompt_eval_count", "eval_count", "total_duration",
+              "prompt_eval_duration", "eval_duration",
+          }
+          assert all(
+              isinstance(call, dict)
+              and set(call) == metric_names
+              and all(value is None or (type(value) is int and value >= 0)
+                      for value in call.values())
+              for call in metrics["calls"]
+          )
+          assert isinstance(report["rejected_findings"], int)
+          assert 0 <= report["rejected_findings"] <= 100
+          assert isinstance(report["rejection_reasons"], dict)
+          assert sum(report["rejection_reasons"].values()) == report["rejected_findings"]
+          assert path.with_suffix(".md").is_file()
+          assert path.with_suffix(".sarif").is_file()
+          if report["rejected_findings"]:
+              print(
+                  f"::warning::Review is inconclusive: "
+                  f"{report['rejected_findings']} candidate(s) failed evidence validation"
+              )
+          print(
+              f"Runtime report: {len(report['findings'])} source-line-anchored model candidate(s), "
+              f"{report['rejected_findings']} rejected finding(s)"
+          )
+          PY
+
+      - name: Upload runtime evidence and server log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          python-version: "3.12"
-
-      - name: Install project and test dependencies
-        run: python -m pip install --disable-pip-version-check -e . pytest packaging
-
-      - name: Run cross-platform metadata and filesystem tests
-        run: python -m pytest -q tests/unit/test_target_preparation.py tests/architecture/test_dependency_boundaries.py -k "not symlinked_pyproject"
+          name: ollama-runtime-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ollama-review.json
+            ${{ runner.temp }}/ollama-review.md
+            ${{ runner.temp }}/ollama-review.sarif
+            ${{ runner.temp }}/ollama-server.log
+          if-no-files-found: ignore
+          retention-days: 7

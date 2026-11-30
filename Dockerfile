@@ -5,11 +5,13 @@ WORKDIR /workspace
 
 COPY pyproject.toml README.md Dockerfile ./
 COPY src ./src
+COPY scripts ./scripts
 COPY tests ./tests
 COPY docs ./docs
 COPY config ./config
 COPY .github/workflows/ci.yml ./.github/workflows/ci.yml
 COPY .github/workflows/workflow-security.yml ./.github/workflows/workflow-security.yml
+COPY .github/workflows/ollama-local-review.yml ./.github/workflows/ollama-local-review.yml
 COPY .github/workflows/python-repository-sandbox.yml ./.github/workflows/python-repository-sandbox.yml
 
 RUN apk update \
