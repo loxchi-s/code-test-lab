@@ -30,6 +30,7 @@ type Config struct {
 
 // Result carries the unchanged prompt and its preflight budget evidence.
 type Result struct {
+	verified             bool
 	Prompt               string
 	EstimatedInputTokens int
 	MaxInputTokens       int
@@ -37,6 +38,12 @@ type Result struct {
 	NumPredict           int
 	SafetyReserve        int
 	Estimator            string
+}
+
+// Verified reports whether Build produced this result after a successful estimate.
+// It is provenance evidence, not a substitute for trusting the estimator implementation.
+func (r Result) Verified() bool {
+	return r.verified
 }
 
 // Build rejects prompts that cannot be safely budgeted. It never truncates,
@@ -90,5 +97,6 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 		NumPredict:           config.NumPredict,
 		SafetyReserve:        config.SafetyReserve,
 		Estimator:            estimatorName,
+		verified:             true,
 	}, nil
 }
