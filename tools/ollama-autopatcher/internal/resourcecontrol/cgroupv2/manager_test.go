@@ -149,7 +149,7 @@ func TestContainsAndRemoveRequireEmptyGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "job-2", "cgroup.procs"), []byte("4242\\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "job-2", "cgroup.procs"), []byte("4242\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ok, err := group.Contains(4242)
