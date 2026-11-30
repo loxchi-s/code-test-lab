@@ -22,10 +22,14 @@ const (
 const (
 	bpfLDWABS uint16 = 0x20
 	bpfJMPEQK uint16 = 0x15
+	bpfJSETK  uint16 = 0x45
 	bpfRETK   uint16 = 0x06
 
-	seccompDataNR   uint32 = 0
-	seccompDataArch uint32 = 4
+	seccompDataNR    uint32 = 0
+	seccompDataArch  uint32 = 4
+	seccompDataArg0  uint32 = 16
+	cloneNamespaceFlags uint32 = 0x7e020080
+	linuxENOSYS uint32 = 38
 
 	seccompRetKillProcess uint32 = 0x80000000
 	seccompRetErrno       uint32 = 0x00050000
@@ -60,11 +64,23 @@ func Compile(arch Architecture) ([]byte, error) {
 		return nil, err
 	}
 
-	instructions := make([]instruction, 0, 5+2*len(rules))
+	cloneNR, clone3NR, err := cloneSyscallNumbers(arch)
+	if err != nil {
+		return nil, err
+	}
+
+	instructions := make([]instruction, 0, 12+2*len(rules))
 	instructions = append(instructions,
 		instruction{code: bpfLDWABS, k: seccompDataArch},
 		instruction{code: bpfJMPEQK, jt: 1, k: auditArch},
 		instruction{code: bpfRETK, k: seccompRetKillProcess},
+		instruction{code: bpfLDWABS, k: seccompDataNR},
+		instruction{code: bpfJMPEQK, jf: 1, k: clone3NR},
+		instruction{code: bpfRETK, k: seccompRetErrno | linuxENOSYS},
+		instruction{code: bpfJMPEQK, jf: 3, k: cloneNR},
+		instruction{code: bpfLDWABS, k: seccompDataArg0},
+		instruction{code: bpfJSETK, jf: 1, k: cloneNamespaceFlags},
+		instruction{code: bpfRETK, k: seccompRetErrno | permissionDenied},
 		instruction{code: bpfLDWABS, k: seccompDataNR},
 	)
 	for _, rule := range rules {
@@ -87,6 +103,15 @@ func Compile(arch Architecture) ([]byte, error) {
 		binary.LittleEndian.PutUint32(out[offset+4:offset+8], ins.k)
 	}
 	return out, nil
+}
+
+func cloneSyscallNumbers(arch Architecture) (uint32, uint32, error) {
+	switch arch {
+	case AMD64, ARM64:
+		return 56, 435, nil
+	default:
+		return 0, 0, fmt.Errorf("%w: %q", ErrUnsupportedArchitecture, arch)
+	}
 }
 
 func policyFor(arch Architecture) (uint32, []syscallRule, error) {
