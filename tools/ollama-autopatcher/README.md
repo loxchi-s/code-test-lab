@@ -7,6 +7,7 @@ This is a standalone Go module for deterministic, CPU-only triage. It is intenti
 - `internal/logcleaner`: conservative GitHub Actions log cleanup with 4 MiB input and 5,000-line output bounds.
 - `internal/classifier`: ordered diagnostic labels and SHA-256 fingerprints. Classification is descriptive only; it never selects or applies a repair.
 - `internal/sourcelocator`: Go/Python diagnostic parsing, `os.Root` workspace confinement, regular-file validation, 8 MiB source limit, and bounded source windows (radius <= 100).
+- `internal/patchvalidator`: strict `<old>/<new>` envelope parsing, bounded UTF-8 payloads, exact unique-match validation (including overlapping matches), in-memory candidate generation, and before/after SHA-256 evidence.
 
 All current packages use only the Go standard library. Their unit tests do not require Ollama, GitHub CLI, a database, or network access.
 
@@ -24,7 +25,7 @@ A non-empty `gofmt -d` result means formatting is not clean. The workflow can be
 
 ## Explicitly not implemented
 
-There is no GitHub log-fetch adapter, Ollama client, prompt/token-budget builder, patch parser/validator, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. No code in this module mutates repository files or starts external processes.
+There is no GitHub log-fetch adapter, Ollama client, prompt/token-budget builder, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
 
 ## Security boundary
 
@@ -32,9 +33,9 @@ Source reads are anchored to an `os.Root` opened on the workspace. Traversal and
 
 ## Next implementation order
 
-1. Verify this core with the GitHub Actions workflow.
-2. Add strict patch-envelope parsing and in-memory unique-match validation.
-3. Add prompt-size budgeting and an Ollama adapter with loopback-only transport.
-4. Add staged candidate generation and isolated verification.
+1. Verify the parser and validator with the GitHub Actions workflow.
+2. Add prompt-size budgeting and an Ollama adapter with loopback-only transport.
+3. Add stale-source revalidation and staged candidate verification without touching the working tree.
+4. Add isolated process execution with bounded resources and cancellation.
 5. Add evidence persistence only after the storage contract is designed.
 6. Consider publication adapters only behind an explicit authorization gate.
