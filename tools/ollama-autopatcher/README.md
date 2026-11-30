@@ -10,10 +10,11 @@ This is a standalone Go 1.27 module for deterministic, CPU-only triage. It is in
 - `internal/patchvalidator`: strict `<old>/<new>` envelope parsing, bounded UTF-8 payloads, exact unique-match validation (including overlapping matches), in-memory candidate generation, stale-source detection, and before/after SHA-256 integrity checks.
 - `internal/patchflow`: application-layer orchestration through a `SourceReader` port; validates normalized relative paths and snapshot hashes, re-reads current source, rejects stale content, then builds an in-memory candidate. Unit tests use fake readers; integration tests exercise the rooted filesystem adapter.
 - `internal/candidateworkspace`: bounded staging of a repository copy; rejects symlinks and special files, excludes `.git` and known credential paths, screens file contents for common private-key/API-token markers, exposes non-secret exclusion metadata, enforces entry/depth/per-file/aggregate byte limits, preserves file permissions and line endings, applies the candidate only to the staged copy, and removes the workspace through an idempotent cleanup method.
-- `internal/promptbudget`: fail-closed prompt budgeting with a 90% input-context ceiling, output-token reservation, and no truncation or context dropping. A model-compatible conservative tokenizer estimator must be injected; missing or failed estimation blocks inference.
+- `internal/modeltokenizer`: bounded, SHA-256-verified Hugging Face `tokenizer.json` loader using a pinned Go tokenizer implementation. It binds tokenizer provenance to an exact Ollama model digest, model tag, tokenizer repository revision, and effective template digest. It counts already-rendered raw prompts and rejects unsupported tokenizer pipelines. It does not download assets or render chat templates.
+- `internal/promptbudget`: fail-closed prompt budgeting with a 90% input-context ceiling, output-token reservation, and no truncation or context dropping. A model-compatible tokenizer estimator must be injected; missing or failed estimation blocks inference.
 - `internal/ollama`: bounded non-streaming `/api/generate` adapter restricted to loopback IPs, with proxies and redirects disabled, request timeouts, response-size limits, and post-generation token-usage checks.
 
-All current packages use only the Go standard library. Their unit tests do not require Ollama, GitHub CLI, a database, or network access.
+All packages are CPU-only. The tokenizer adapter uses the Apache-2.0 `github.com/tmc/lib/hf/hftokenizer` module; its tokenizer asset is supplied by the operator and is never fetched at runtime. Unit tests do not require Ollama, GitHub CLI, a database, or network access.
 
 ## Local verification
 
@@ -29,7 +30,7 @@ A non-empty `gofmt -d` result means formatting is not clean. The workflow can be
 
 ## CI evidence
 
-The latest implementation run [46334806372](https://github.com/loxchi-s/code-test-lab/actions/runs/46334806372) passed on commit `01dc051933208c1851a4982657bd99dd64e6f865`. It completed Go formatting validation, race-enabled unit tests across all packages (including credential-path and secret-content exclusion tests), and `go vet ./...`. An earlier run on an intermediate commit failed the formatting gate; import ordering and struct alignment were corrected before this successful run. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is sealed against accidental field mutation, and the client rejects unverified result literals.
+The latest implementation run [46334806372](https://github.com/loxchi-s/code-test-lab/actions/runs/46334806372) passed on commit `01dc051933208c1851a4982657bd99dd64e6f865`. It completed Go formatting validation, race-enabled unit tests across all packages (including credential-path and secret-content exclusion tests), and `go vet ./...`. An earlier run on an intermediate commit failed the formatting gate; import ordering and struct alignment were corrected before this successful run. The tokenizer adapter now exists, but the exact production model digest, tokenizer repository revision/asset SHA-256, and effective Ollama template SHA-256 have not yet been provisioned and verified. The Ollama adapter must remain disabled until those values are verified against the installed model. The prompt-budget result is sealed against accidental field mutation, and the client rejects unverified result literals.
 
 ## Explicitly not implemented
 
@@ -41,7 +42,7 @@ There is no production tokenizer implementation, GitHub log-fetch adapter, proce
 
 ## Next implementation order
 
-1. Implement and independently verify a model-compatible conservative tokenizer adapter against the installed Ollama version; do not rely on an unmerged upstream endpoint proposal. Until then, inference remains blocked.
+1. Provision the exact tokenizer.json for the installed Ollama model at a full immutable Hugging Face revision, record its SHA-256, and generate a golden token-count corpus with the reference Qwen tokenizer. Capture the installed Ollama model digest and effective template digest; inference remains blocked until all identity values match. The adapter intentionally does not depend on an undocumented or unverified `/api/tokenize` endpoint.
 2. Run a read-only capability preflight on the intended Linux host for Bubblewrap, unprivileged namespaces, seccomp, and delegated cgroup v2 controllers. The architecture and acceptance criteria are in [the Linux process-isolation design](../../skills/ollama-go-autopatcher/references/linux-process-isolation.md).
 3. Implement the Bubblewrap and cgroup v2 adapters only after the preflight proves the required controls are available. Keep execution fail-closed; the candidate workspace is only a staging copy and is not a sandbox.
 4. Add adversarial process-isolation tests, bounded output collection, descendant cancellation, and evidence capture before enabling repository commands.
