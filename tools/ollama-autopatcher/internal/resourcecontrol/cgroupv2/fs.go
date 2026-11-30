@@ -1,6 +1,8 @@
 package cgroupv2
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -21,9 +23,23 @@ type osFileSystem struct{}
 func (osFileSystem) ReadFile(name string) ([]byte, error) {
 	return os.ReadFile(name)
 }
-func (osFileSystem) WriteFile(name string, data []byte, perm os.FileMode) error {
-	return os.WriteFile(name, data, perm)
+
+// WriteFile writes to an existing virtual control file. It deliberately avoids
+// O_CREATE and O_TRUNC: cgroupfs control files are kernel interfaces, not
+// ordinary files that should be created or truncated by userspace.
+func (osFileSystem) WriteFile(name string, data []byte, _ os.FileMode) error {
+	file, err := os.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	n, writeErr := file.Write(data)
+	closeErr := file.Close()
+	if writeErr == nil && n != len(data) {
+		writeErr = io.ErrShortWrite
+	}
+	return errors.Join(writeErr, closeErr)
 }
+
 func (osFileSystem) Mkdir(name string, perm os.FileMode) error {
 	return os.Mkdir(name, perm)
 }
