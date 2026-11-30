@@ -1,6 +1,7 @@
 package sourcelocator
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -61,20 +62,9 @@ func RevalidateSnapshot(rootPath string, snapshot Window) error {
 	}
 
 	actualHash := sha256.Sum256(content)
-	if !equalHash(actualHash[:], expectedHash) {
+	if !bytes.Equal(actualHash[:], expectedHash) {
 		return fmt.Errorf("source snapshot is stale")
 	}
 	return nil
 }
 
-func equalHash(actual, expected []byte) bool {
-	if len(actual) != len(expected) {
-		return false
-	}
-	for i := range actual {
-		if actual[i] != expected[i] {
-			return false
-		}
-	}
-	return true
-}
