@@ -115,7 +115,7 @@ func validateIdentity(identity Identity) error {
 	if !modelTagPattern.MatchString(identity.ModelTag) {
 		return fmt.Errorf("invalid model tag")
 	}
-	modelDigest := strings.TrimPrefix(identity.ModelDigest, "sha256:")
+	modelDigest := normalizeDigest(identity.ModelDigest)
 	if !sha256Pattern.MatchString(modelDigest) {
 		return fmt.Errorf("model digest must be a SHA-256 digest")
 	}
@@ -131,7 +131,7 @@ func validateIdentity(identity Identity) error {
 	return nil
 }
 
- 
+
 // ValidateModel checks the inspected Ollama model against the identity supplied
 // when the tokenizer asset was loaded. The template is hashed byte-for-byte.
 func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error {
@@ -141,7 +141,7 @@ func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error 
 	if modelTag != e.identity.ModelTag {
 		return fmt.Errorf("Ollama model tag does not match tokenizer identity")
 	}
-	if strings.ToLower(strings.TrimPrefix(modelDigest, "sha256:")) != strings.ToLower(strings.TrimPrefix(e.identity.ModelDigest, "sha256:")) {
+	if normalizeDigest(modelDigest) != normalizeDigest(e.identity.ModelDigest) {
 		return fmt.Errorf("Ollama model digest does not match tokenizer identity")
 	}
 	templateHash := sha256.Sum256([]byte(template))
@@ -149,4 +149,8 @@ func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error 
 		return fmt.Errorf("Ollama prompt template does not match tokenizer identity")
 	}
 	return nil
+}
+
+func normalizeDigest(value string) string {
+	return strings.TrimPrefix(strings.ToLower(value), "sha256:")
 }
