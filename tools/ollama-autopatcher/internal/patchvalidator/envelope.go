@@ -56,10 +56,6 @@ func ParseEnvelope(input string) (Patch, error) {
 
 	old := strings.Join(lines[1:oldClose], "\n")
 	newCode := strings.Join(lines[newOpen+1:newClose], "\n")
-	// The newline immediately before each closing marker is envelope framing,
-	// not part of the source payload.
-	old = strings.TrimSuffix(old, "\n")
-	newCode = strings.TrimSuffix(newCode, "\n")
 	if old == "" || newCode == "" {
 		return Patch{}, fmt.Errorf("old and new sections must not be empty")
 	}
