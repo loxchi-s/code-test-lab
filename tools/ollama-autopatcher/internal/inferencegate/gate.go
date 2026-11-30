@@ -100,46 +100,46 @@ func (g *Gate) Generate(ctx context.Context, request Request) (GenerationResult,
 		return GenerationResult{}, fmt.Errorf("inference gate is not initialized")
 	}
 	if ctx == nil {
-		return ollama.Response{}, fmt.Errorf("inference context must not be nil")
+		return GenerationResult{}, fmt.Errorf("inference context must not be nil")
 	}
 	if strings.TrimSpace(request.Model) == "" {
-		return ollama.Response{}, fmt.Errorf("model tag must not be empty")
+		return GenerationResult{}, fmt.Errorf("model tag must not be empty")
 	}
 	if strings.TrimSpace(request.Input.System) == "" && strings.TrimSpace(request.Input.User) == "" {
-		return ollama.Response{}, fmt.Errorf("prompt input must not be empty")
+		return GenerationResult{}, fmt.Errorf("prompt input must not be empty")
 	}
 	if len(request.Input.System) > maxRenderInputBytes ||
 		len(request.Input.User) > maxRenderInputBytes-len(request.Input.System) {
-		return ollama.Response{}, fmt.Errorf("prompt input exceeds %d bytes", maxRenderInputBytes)
+		return GenerationResult{}, fmt.Errorf("prompt input exceeds %d bytes", maxRenderInputBytes)
 	}
 	if err := ctx.Err(); err != nil {
-		return ollama.Response{}, err
+		return GenerationResult{}, err
 	}
 
 	model, err := g.inspector.Inspect(ctx, request.Model)
 	if err != nil {
-		return ollama.Response{}, fmt.Errorf("inspect target model: %w", err)
+		return GenerationResult{}, fmt.Errorf("inspect target model: %w", err)
 	}
 	if model.ModelTag != request.Model || model.ContextLength < 1 ||
 		strings.TrimSpace(model.Template) == "" || len(model.Template) > maxTemplateBytes {
-		return ollama.Response{}, fmt.Errorf("inspected model metadata is incomplete or inconsistent")
+		return GenerationResult{}, fmt.Errorf("inspected model metadata is incomplete or inconsistent")
 	}
 	if err := g.estimator.ValidateModel(model.ModelTag, model.Digest, model.Template); err != nil {
-		return ollama.Response{}, fmt.Errorf("validate tokenizer/model identity: %w", err)
+		return GenerationResult{}, fmt.Errorf("validate tokenizer/model identity: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return ollama.Response{}, err
+		return GenerationResult{}, err
 	}
 
 	rendered, err := g.renderer.Render(ctx, model.Template, request.Input)
 	if err != nil {
-		return ollama.Response{}, fmt.Errorf("render inspected Ollama template: %w", err)
+		return GenerationResult{}, fmt.Errorf("render inspected Ollama template: %w", err)
 	}
 	if strings.TrimSpace(rendered) == "" {
-		return ollama.Response{}, fmt.Errorf("template renderer returned an empty prompt")
+		return GenerationResult{}, fmt.Errorf("template renderer returned an empty prompt")
 	}
 	if err := ctx.Err(); err != nil {
-		return ollama.Response{}, err
+		return GenerationResult{}, err
 	}
 
 	budget, err := promptbudget.Build(rendered, promptbudget.Config{
@@ -148,15 +148,15 @@ func (g *Gate) Generate(ctx context.Context, request Request) (GenerationResult,
 		SafetyReserve: request.SafetyReserve,
 	}, g.estimator)
 	if err != nil {
-		return ollama.Response{}, fmt.Errorf("build prompt budget: %w", err)
+		return GenerationResult{}, fmt.Errorf("build prompt budget: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return ollama.Response{}, err
+		return GenerationResult{}, err
 	}
 
 	result, err := g.generator.Generate(ctx, request.Model, budget)
 	if err != nil {
-		return ollama.Response{}, fmt.Errorf("generate with verified prompt: %w", err)
+		return GenerationResult{}, fmt.Errorf("generate with verified prompt: %w", err)
 	}
 	return result, nil
 }
