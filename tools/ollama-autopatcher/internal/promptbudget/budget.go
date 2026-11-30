@@ -14,7 +14,8 @@ const (
 
 var ErrEstimatorUnavailable = errors.New("token estimator unavailable")
 
-// TokenEstimator must use the tokenizer compatible with the target model.
+// TokenEstimator must return a conservative upper bound from the target model's tokenizer,
+// including any request-template overhead. Heuristic averages are not sufficient.
 type TokenEstimator interface {
 	EstimateTokens(prompt string) (int, error)
 	Name() string
