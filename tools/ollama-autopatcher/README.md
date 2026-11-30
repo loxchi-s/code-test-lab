@@ -61,7 +61,7 @@ Change values with explicit CLI flags. The prompt budget is the exact tokenizer 
 
 ## Evidence report
 
-The CLI prints one JSON report containing the tokenizer identity, estimated input tokens, Ollama-reported prompt/output tokens, context limits, attempt/retry counts, wall duration, server total/load/prompt-evaluation/generation durations, throughput, finish reason, and model output. Ollama durations are reported in nanoseconds by the API and converted to milliseconds in the report.
+The CLI prints one JSON report containing status, tokenizer identity, estimated input tokens, Ollama-reported prompt/output tokens, context limits, attempt/retry counts, wall duration, server total/load/prompt-evaluation/generation durations, throughput, finish reason, and model output. Ollama durations are reported in nanoseconds by the API and converted to milliseconds in the report. If Ollama stops at the output limit, the CLI emits an `incomplete` report with available token/timing telemetry, omits model output, and exits nonzero; partial output is never presented as a usable candidate.
 
 Preserve the complete JSON output for every test. The server's `prompt_eval_count` must not exceed the preflight budget. Inference is a single call; a failure is returned to the caller and never retried.
 
