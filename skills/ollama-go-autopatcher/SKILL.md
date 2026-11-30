@@ -30,15 +30,17 @@ source-location parsing with workspace containment checks, full-file SHA-256
 snapshots and filesystem stale-snapshot revalidation, strict `<old>/<new>`
 envelope parsing, in-memory unique-match candidate generation with SHA-256
 hashes, a `patchflow` application service that re-reads and verifies snapshots
-through a `SourceReader` port before candidate construction, a fail-closed
-prompt budget package, and a loopback-only Ollama `/api/generate` adapter with
-bounded I/O and token-usage checks. The prompt budget package requires a conservative model-compatible
+through a `SourceReader` port before candidate construction, a
+`candidateworkspace` staging adapter that applies a candidate only to a
+bounded temporary repository copy, a fail-closed prompt budget package, and a
+loopback-only Ollama `/api/generate` adapter with bounded I/O and token-usage
+checks. The prompt budget package requires a conservative model-compatible
 token estimator; no production tokenizer adapter is implemented yet, so
 inference must remain disabled. Unit tests are included beside each package,
 and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, candidate staging/file writes, isolated verification, evidence persistence, and publication adapters remain unimplemented. `patchflow.BuildCandidate` reads current source through the `SourceReader` port, independently verifies its full-file SHA-256 against the captured snapshot, and delegates exact-match candidate construction to `patchvalidator`. The filesystem adapter uses `os.Root`; tests also use fake readers. This application flow only creates an in-memory candidate and never writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
+This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, OS-level process isolation, evidence persistence, and publication adapters remain unimplemented. `patchflow.BuildCandidate` reads current source through the `SourceReader` port, independently verifies its full-file SHA-256 against the captured snapshot, and delegates exact-match candidate construction to `patchvalidator`. `candidateworkspace.Stage` copies a bounded repository tree into a disposable temporary directory, excludes `.git`, rejects symlinks and special files, enforces file-count/depth/byte limits, preserves file modes and raw line endings, and applies the candidate only after rechecking the copied target. Its cleanup is idempotent and handles read-only directories. This staging component does not execute commands and is not a process sandbox. The Ollama adapter rejects inference unless a budget result created by the
 prompt-budget constructor is supplied; the result is sealed against accidental
 field mutation. This provenance seal does not make an untrusted estimator
 reliable. No production tokenizer is included, so the caller must not enable
@@ -112,9 +114,10 @@ Rules:
    exact old-block match; call `patchflow.BuildCandidate` with the filesystem
    `SourceReader` adapter so the current source is re-read and its full-file
    hash is verified before candidate construction. Reject stale hashes, path
-   escapes, empty patches, oversized patches, and unexpected edits. Candidate
-   staging and verification are separate future steps; the working tree is
-   never modified by the current flow.
+   escapes, empty patches, oversized patches, and unexpected edits. Pass the
+   candidate to `candidateworkspace.Stage` to create a bounded disposable copy;
+   the original working tree is never modified. This copy is not an execution
+   sandbox and no commands are run by the staging package.
 8. **Verification (Go / CPU):** run formatters, static analysis, unit tests,
    and relevant regression tests in a restricted process/container with
    timeouts and resource limits. Unsupported checks are not success.
@@ -137,6 +140,10 @@ Rules:
 - Do not follow redirects from the local Ollama endpoint.
 - Do not report skipped or unsupported checks as passed.
 - Preserve original file permissions and line endings when staging a patch.
+- Exclude `.git`, reject symlinks/special files, and enforce entry, depth, and
+  byte limits when copying a candidate workspace.
+- Treat a staged workspace as a copy only; it does not provide process, network,
+  or resource isolation.
 - Use atomic replacement only after all preconditions pass; retain a recoverable
   backup or content-addressed snapshot.
 - A failed verification must leave the original workspace unchanged.
