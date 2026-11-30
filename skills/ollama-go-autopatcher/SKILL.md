@@ -29,14 +29,16 @@ coarse deterministic error classification/fingerprinting, Go/Python
 source-location parsing with workspace containment checks, full-file SHA-256
 snapshots and filesystem stale-snapshot revalidation, strict `<old>/<new>`
 envelope parsing, in-memory unique-match candidate generation with SHA-256
-hashes, a fail-closed prompt budget package, and a loopback-only Ollama
-`/api/generate` adapter with bounded I/O and token-usage checks. The prompt budget package requires a conservative model-compatible
+hashes, a `patchflow` application service that re-reads and verifies snapshots
+through a `SourceReader` port before candidate construction, a fail-closed
+prompt budget package, and a loopback-only Ollama `/api/generate` adapter with
+bounded I/O and token-usage checks. The prompt budget package requires a conservative model-compatible
 token estimator; no production tokenizer adapter is implemented yet, so
 inference must remain disabled. Unit tests are included beside each package,
 and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, orchestration that guarantees filesystem revalidation before candidate use, staged file writes, isolated verification, evidence persistence, and publication adapters remain unimplemented. `sourcelocator.RevalidateSnapshot` now re-reads a bounded workspace file through `os.Root` and compares its full-file SHA-256 with the hash captured by `ExtractWindow`. The helper is not yet wired into an end-to-end orchestrator. The current validator never writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
+This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, candidate staging/file writes, isolated verification, evidence persistence, and publication adapters remain unimplemented. `patchflow.BuildCandidate` reads current source through the `SourceReader` port, independently verifies its full-file SHA-256 against the captured snapshot, and delegates exact-match candidate construction to `patchvalidator`. The filesystem adapter uses `os.Root`; tests also use fake readers. This application flow only creates an in-memory candidate and never writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
 prompt-budget constructor is supplied; the result is sealed against accidental
 field mutation. This provenance seal does not make an untrusted estimator
 reliable. No production tokenizer is included, so the caller must not enable
@@ -107,11 +109,12 @@ Rules:
    loopback-only endpoint by default, bounded request/response sizes, and
    explicit connect/read timeouts. Treat output as untrusted.
 7. **Patch validation (Go / CPU):** parse the wrapper strictly; require one
-   exact old-block match; call `sourcelocator.RevalidateSnapshot` against the
-   explicit workspace root before candidate use; reject stale hashes, path
-   escapes, empty patches, oversized patches, and unexpected edits. Stage a
-   candidate copy rather than editing the working tree directly. The current
-   repository does not yet provide this orchestration or staging step.
+   exact old-block match; call `patchflow.BuildCandidate` with the filesystem
+   `SourceReader` adapter so the current source is re-read and its full-file
+   hash is verified before candidate construction. Reject stale hashes, path
+   escapes, empty patches, oversized patches, and unexpected edits. Candidate
+   staging and verification are separate future steps; the working tree is
+   never modified by the current flow.
 8. **Verification (Go / CPU):** run formatters, static analysis, unit tests,
    and relevant regression tests in a restricted process/container with
    timeouts and resource limits. Unsupported checks are not success.
