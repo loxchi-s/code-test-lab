@@ -76,7 +76,7 @@ func TestNewClientRejectsInvalidTimeout(t *testing.T) {
 	}
 }
 
-func TestGenerateSendsBoundedNonStreamingRequest(t *testing.T) {
+func TestGenerateSendsBoundedNonStreamingRawRequest(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/generate" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
@@ -87,7 +87,7 @@ func TestGenerateSendsBoundedNonStreamingRequest(t *testing.T) {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		if request.Model != "qwen2.5-coder:1.5b" || request.Prompt != "strict prompt" || request.Stream {
+		if request.Model != "qwen2.5-coder:1.5b" || request.Prompt != "strict prompt" || request.Stream || !request.Raw {
 			t.Errorf("unexpected request fields: %+v", request)
 		}
 		if request.Options.NumCtx != 512 || request.Options.NumPredict != 64 || request.Options.Temperature != 0 {
@@ -113,6 +113,29 @@ func TestGenerateSendsBoundedNonStreamingRequest(t *testing.T) {
 	if got.Model != "qwen2.5-coder:1.5b" || got.Text != "<old>x</old>" ||
 		got.PromptTokens != 10 || got.GeneratedTokens != 3 || got.DoneReason != "stop" {
 		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestGenerateRejectsPromptTokenCountMismatch(t *testing.T) {
+	for _, serverCount := range []int{9, 11} {
+		t.Run(string(rune('0'+serverCount)), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(generateResponse{
+					Model: "model:latest", Response: "candidate", Done: true,
+					DoneReason: "stop", PromptEvalCount: serverCount, EvalCount: 3,
+				})
+			}))
+			defer server.Close()
+			client, err := NewClient(server.URL, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			if _, err := client.Generate(context.Background(), "model:latest", validPrompt()); err == nil {
+				t.Fatalf("expected server token count %d to mismatch the preflight estimate", serverCount)
+			}
+		})
 	}
 }
 
