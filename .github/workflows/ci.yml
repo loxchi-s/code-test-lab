@@ -58,6 +58,7 @@ jobs:
             -ec 'ruff check --no-cache src tests
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
+            python tests/ponytail/run_comparison.py
             python -m compileall -q src
             mypy --cache-dir=/tmp/mypy_cache src
             bandit -r src'
