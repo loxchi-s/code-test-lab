@@ -8,6 +8,7 @@ This is a standalone Go module for deterministic, CPU-only triage. It is intenti
 - `internal/classifier`: ordered diagnostic labels and SHA-256 fingerprints. Classification is descriptive only; it never selects or applies a repair.
 - `internal/sourcelocator`: Go/Python diagnostic parsing, `os.Root` workspace confinement, regular-file validation, 8 MiB source limit, and bounded source windows (radius <= 100).
 - `internal/patchvalidator`: strict `<old>/<new>` envelope parsing, bounded UTF-8 payloads, exact unique-match validation (including overlapping matches), in-memory candidate generation, stale-source detection, and before/after SHA-256 integrity checks.
+- `internal/promptbudget`: fail-closed prompt budgeting with a 90% input-context ceiling, output-token reservation, and no truncation or context dropping. A model-compatible tokenizer estimator must be injected; missing or failed estimation blocks inference.
 
 All current packages use only the Go standard library. Their unit tests do not require Ollama, GitHub CLI, a database, or network access.
 
@@ -25,7 +26,7 @@ A non-empty `gofmt -d` result means formatting is not clean. The workflow can be
 
 ## CI evidence
 
-The Go core passed GitHub Actions run [#50](https://github.com/loxchi-s/code-test-lab/actions/runs/46328276206) on commit `71b56534ce7d3e5aa2db9a1008a67daee419cd7a`. The run completed formatting validation, race-enabled unit tests for all four packages, and `go vet ./...`. This evidence applies to the Go source at that commit; re-run CI after any subsequent Go source changes.
+The initial Go core passed GitHub Actions run [#51](https://github.com/loxchi-s/code-test-lab/actions/runs/46328416511) on commit `c5c84b08d6ca6b07dee02670558ff16a4200d1ca`. The run completed formatting validation, race-enabled unit tests for all four packages, and `go vet ./...`. Prompt-budget code is newer and requires a fresh successful run before it is considered validated.
 
 ## Explicitly not implemented
 
@@ -37,9 +38,9 @@ Source reads are anchored to an `os.Root` opened on the workspace. Traversal and
 
 ## Next implementation order
 
-1. Verify the parser and validator with the GitHub Actions workflow.
-2. Add prompt-size budgeting and an Ollama adapter with loopback-only transport.
-3. Add stale-source revalidation and staged candidate verification without touching the working tree.
-4. Add isolated process execution with bounded resources and cancellation.
-5. Add evidence persistence only after the storage contract is designed.
-6. Consider publication adapters only behind an explicit authorization gate.
+1. Validate the new prompt-budget package in GitHub Actions.
+2. Implement a model-compatible tokenizer adapter; until then, prompt estimation must fail closed.
+3. Add an Ollama adapter with loopback-only transport, bounded requests/responses, and redirect rejection.
+4. Add stale-source revalidation and staged candidate verification without touching the working tree.
+5. Add isolated process execution with bounded resources and cancellation.
+6. Add evidence persistence only after the storage contract is designed, then consider publication adapters behind explicit authorization.
