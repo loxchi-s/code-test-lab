@@ -41,6 +41,7 @@ jobs:
           fi
 
       - name: Run quality checks without network or credentials
+        if: ${{ steps.docker-capabilities.outcome == 'success' }}
         run: |
           docker run --rm \
             --network none \
