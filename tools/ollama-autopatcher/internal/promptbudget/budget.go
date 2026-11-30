@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	maxPromptBytes = 2 << 20
-	maxContextSize = 1 << 20
+	maxPromptBytes  = 2 << 20
+	maxContextSize  = 1 << 20
 	maxInputPercent = 90
 )
 
@@ -29,13 +29,13 @@ type Config struct {
 
 // Result carries the unchanged prompt and its preflight budget evidence.
 type Result struct {
-	Prompt                string
-	EstimatedInputTokens  int
-	MaxInputTokens        int
-	NumCtx                int
-	NumPredict            int
-	SafetyReserve         int
-	Estimator             string
+	Prompt               string
+	EstimatedInputTokens int
+	MaxInputTokens       int
+	NumCtx               int
+	NumPredict           int
+	SafetyReserve        int
+	Estimator            string
 }
 
 // Build rejects prompts that cannot be safely budgeted. It never truncates,
