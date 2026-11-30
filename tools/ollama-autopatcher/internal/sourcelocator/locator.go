@@ -2,6 +2,7 @@ package sourcelocator
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -87,16 +88,27 @@ func ExtractWindow(root, diagnostic string, radius int) (Window, error) {
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		return Window{}, fmt.Errorf("source path escapes workspace")
 	}
-	info, err := os.Stat(realPath)
+	file, err := os.Open(realPath)
+	if err != nil {
+		return Window{}, fmt.Errorf("open source: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return Window{}, fmt.Errorf("stat source: %w", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxSourceBytes {
 		return Window{}, fmt.Errorf("source must be a regular file no larger than %d bytes", maxSourceBytes)
 	}
-	content, err := os.ReadFile(realPath)
+	content, err := io.ReadAll(io.LimitReader(file, maxSourceBytes+1))
 	if err != nil {
 		return Window{}, fmt.Errorf("read source: %w", err)
+	}
+	if len(content) > maxSourceBytes {
+		return Window{}, fmt.Errorf("source grew beyond %d bytes while reading", maxSourceBytes)
+	}
+	if len(content) == 0 {
+		return Window{}, fmt.Errorf("source file is empty")
 	}
 	normalized := strings.ReplaceAll(string(content), "\r\n", "\n")
 	lines := strings.Split(normalized, "\n")
