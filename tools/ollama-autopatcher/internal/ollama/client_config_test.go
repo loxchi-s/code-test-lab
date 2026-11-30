@@ -21,7 +21,7 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 		}
 		options := request.Options
 		if options.Temperature != 0.1 || options.TopP != 0.3 || options.TopK != 15 ||
-			options.RepeatPenalty != 1.1 || options.RepeatLastN != 64 || options.NumThread != 4 ||
+			options.RepeatPenalty != 1.1 || options.RepeatLastN == nil || *options.RepeatLastN != 64 || options.NumThread != 4 ||
 			len(options.Stop) != 1 || options.Stop[0] != "<|im_end|>" {
 			t.Errorf("sampling options mismatch: %+v", options)
 		}
@@ -58,6 +58,31 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 		got.EvalDuration != 21660000000 || got.LoadDuration != 1000000000 {
 		t.Fatalf("server timings not preserved: %+v", got)
 	}
+}
+
+func TestGenerateWithConfigPreservesExplicitZeroRepeatLastN(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil { t.Fatal(err) }
+		var options map[string]json.RawMessage
+		if err := json.Unmarshal(payload["options"], &options); err != nil { t.Fatal(err) }
+		value, exists := options["repeat_last_n"]
+		if !exists || string(value) != "0" {
+			t.Errorf("explicit zero repeat_last_n was omitted or changed: %s", value)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(generateResponse{
+			Response: "ok", Done: true, DoneReason: "stop", PromptEvalCount: 10, EvalCount: 1,
+		})
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil { t.Fatal(err) }
+	defer client.Close()
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
+		Temperature: 0.1, RepeatPenalty: 1.1, RepeatLastN: 0,
+	})
+	if err != nil { t.Fatal(err) }
 }
 
 func TestGenerateWithConfigRejectsInvalidOptions(t *testing.T) {
