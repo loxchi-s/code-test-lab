@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/tokenizer"
+)
+
+type report struct {
+	Model                 string  `json:"model"`
+	Estimator             string  `json:"estimator"`
+	EstimatedInputTokens  int     `json:"estimated_input_tokens"`
+	ActualPromptTokens    int     `json:"actual_prompt_tokens"`
+	MaxInputTokens        int     `json:"max_input_tokens"`
+	GeneratedTokens       int     `json:"generated_tokens"`
+	NumCtx                int     `json:"num_ctx"`
+	NumPredict            int     `json:"num_predict"`
+	Attempts              int     `json:"attempts"`
+	RetryCount            int     `json:"retry_count"`
+	WallDurationMS        int64   `json:"wall_duration_ms"`
+	TotalDurationMS       float64 `json:"total_duration_ms"`
+	LoadDurationMS        float64 `json:"load_duration_ms"`
+	PromptEvalDurationMS  float64 `json:"prompt_eval_duration_ms"`
+	EvalDurationMS        float64 `json:"eval_duration_ms"`
+	PromptTokensPerSecond float64 `json:"prompt_tokens_per_second"`
+	OutputTokensPerSecond float64 `json:"output_tokens_per_second"`
+	DoneReason            string  `json:"done_reason"`
+	Output                string  `json:"output"`
+}
+
+func main() {
+	var (
+		model = flag.String("model", "qwen2.5-coder:1.5b", "Ollama model tag")
+		endpoint = flag.String("endpoint", "http://127.0.0.1:11434", "loopback Ollama endpoint")
+		numCtx = flag.Int("num-ctx", 16384, "model context size")
+		numPredict = flag.Int("num-predict", 768, "maximum generated tokens")
+		safetyReserve = flag.Int("safety-reserve", 256, "reserved context tokens")
+		templateReserve = flag.Int("template-reserve", 1024, "conservative hidden template-token reserve")
+		timeout = flag.Duration("timeout", 10*time.Minute, "single inference timeout")
+		temperature = flag.Float64("temperature", 0.1, "sampling temperature")
+		topP = flag.Float64("top-p", 0.3, "top-p sampling")
+		topK = flag.Int("top-k", 15, "top-k sampling")
+		repeatPenalty = flag.Float64("repeat-penalty", 1.1, "repeat penalty")
+		repeatLastN = flag.Int("repeat-last-n", 64, "repeat penalty lookback")
+		numThread = flag.Int("num-thread", 4, "CPU threads")
+	)
+	flag.Parse()
+
+	if *timeout <= 0 || *timeout > 30*time.Minute {
+		fail("timeout must be between 1ns and 30m")
+	}
+	prompt, err := io.ReadAll(io.LimitReader(os.Stdin, (2<<20)+1))
+	if err != nil {
+		fail("read prompt: %v", err)
+	}
+	if len(prompt) > 2<<20 {
+		fail("prompt exceeds 2 MiB")
+	}
+
+	estimator, err := tokenizer.NewQwen25ByteUpperBound(*model, *templateReserve)
+	if err != nil {
+		fail("initialize tokenizer bound: %v", err)
+	}
+	budget, err := promptbudget.Build(string(prompt), promptbudget.Config{
+		NumCtx: *numCtx, NumPredict: *numPredict, SafetyReserve: *safetyReserve,
+	}, estimator)
+	if err != nil {
+		fail("prompt preflight rejected: %v", err)
+	}
+	client, err := ollama.NewClient(*endpoint, *timeout)
+	if err != nil {
+		fail("initialize Ollama client: %v", err)
+	}
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+	defer cancel()
+	config := ollama.GenerateConfig{
+		Temperature: *temperature, TopP: *topP, TopK: *topK,
+		RepeatPenalty: *repeatPenalty, RepeatLastN: *repeatLastN, NumThread: *numThread,
+	}
+	started := time.Now()
+	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
+	wallDuration := time.Since(started)
+	if err != nil {
+		fail("single inference failed (no retry): %v", err)
+	}
+
+	out := report{
+		Model: result.Model, Estimator: budget.Estimator,
+		EstimatedInputTokens: budget.EstimatedInputTokens,
+		ActualPromptTokens: result.PromptTokens, MaxInputTokens: budget.MaxInputTokens,
+		GeneratedTokens: result.GeneratedTokens, NumCtx: budget.NumCtx,
+		NumPredict: budget.NumPredict, Attempts: 1, RetryCount: 0,
+		WallDurationMS: wallDuration.Milliseconds(),
+		TotalDurationMS: nsToMS(result.TotalDuration),
+		LoadDurationMS: nsToMS(result.LoadDuration),
+		PromptEvalDurationMS: nsToMS(result.PromptEvalDuration),
+		EvalDurationMS: nsToMS(result.EvalDuration),
+		PromptTokensPerSecond: rate(result.PromptTokens, result.PromptEvalDuration),
+		OutputTokensPerSecond: rate(result.GeneratedTokens, result.EvalDuration),
+		DoneReason: result.DoneReason, Output: result.Text,
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
+		fail("encode report: %v", err)
+	}
+}
+
+func nsToMS(value int64) float64 { return float64(value) / float64(time.Millisecond) }
+
+func rate(tokens int, durationNS int64) float64 {
+	if durationNS <= 0 {
+		return 0
+	}
+	return float64(tokens) / (float64(durationNS) / float64(time.Second))
+}
+
+func fail(format string, args ...any) {
+	_, _ = fmt.Fprintf(os.Stderr, format+"\n", args...)
+	os.Exit(1)
+}

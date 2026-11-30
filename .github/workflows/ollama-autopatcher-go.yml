@@ -41,19 +41,17 @@ jobs:
       - name: Verify Go toolchain
         run: |
           go version
-          go env GOVERSION
+          case "$(go env GOVERSION)" in
+            go1.27.*) ;;
+            *) echo "::error::Expected Go 1.27.x"; exit 1 ;;
+          esac
 
       - name: Verify formatting
         shell: bash
         run: |
-          mapfile -t files < <(find . -type f -name '*.go' -print)
-          if (( ${#files[@]} == 0 )); then
-            echo "::error::No Go source files found"
-            exit 1
-          fi
-          gofmt -w "${files[@]}"
-          if ! git diff --quiet -- "${files[@]}"; then
-            git diff -- "${files[@]}"
+          files="$(gofmt -l .)"
+          if [[ -n "$files" ]]; then
+            printf '%s\n' "$files"
             echo "::error::Go source is not gofmt-clean"
             exit 1
           fi
@@ -63,3 +61,6 @@ jobs:
 
       - name: Run static analysis
         run: go vet ./...
+
+      - name: Verify model smoke CLI builds
+        run: go build -o /tmp/model-smoke ./cmd/model-smoke

@@ -1,46 +1,75 @@
 # Ollama Auto-Patcher Go Core
 
-This is a standalone Go 1.27 module for deterministic, CPU-only triage. It is intentionally isolated from the repository's Python package.
+Standalone Go module for deterministic, CPU-side CI triage and a safe local Ollama model smoke test.
 
-## Current scope
+## Model smoke test
 
-- `internal/logcleaner`: conservative GitHub Actions log cleanup with 4 MiB input and 5,000-line output bounds.
-- `internal/classifier`: ordered diagnostic labels and SHA-256 fingerprints. Classification is descriptive only; it never selects or applies a repair.
-- `internal/sourcelocator`: Go/Python diagnostic parsing, `os.Root` workspace confinement, regular-file validation, 8 MiB source limit, and bounded source windows (radius <= 100).
-- `internal/patchvalidator`: strict `<old>/<new>` envelope parsing, bounded UTF-8 payloads, exact unique-match validation (including overlapping matches), in-memory candidate generation, stale-source detection, and before/after SHA-256 integrity checks.
-- `internal/promptbudget`: fail-closed prompt budgeting with a 90% input-context ceiling, output-token reservation, and no truncation or context dropping. A model-compatible conservative tokenizer estimator must be injected; missing or failed estimation blocks inference.
-- `internal/ollama`: bounded non-streaming `/api/generate` adapter restricted to loopback IPs, with proxies and redirects disabled, request timeouts, response-size limits, and post-generation token-usage checks.
+The CLI performs exactly one inference against a loopback Ollama endpoint. It does not retry, write source files, execute model output, create branches, or publish changes.
 
-All current packages use only the Go standard library. Their unit tests do not require Ollama, GitHub CLI, a database, or network access.
+Start Ollama and ensure the model is already available locally:
 
-## Local verification
+```sh
+ollama serve
+ollama list
+```
 
-Run from this directory:
+From this directory, provide a prompt through standard input:
+
+```sh
+cat prompt.txt | go run ./cmd/model-smoke
+```
+
+Defaults match the current Qwen2.5-Coder test profile:
+
+- model: `qwen2.5-coder:1.5b`
+- context: 16,384
+- output cap: 768
+- temperature: 0.1
+- top_p: 0.3
+- top_k: 15
+- repeat_penalty: 1.1
+- repeat_last_n: 64
+- num_thread: 4
+- one request, zero retries
+- 10-minute timeout
+
+Override settings with CLI flags, for example:
+
+```sh
+cat prompt.txt | go run ./cmd/model-smoke \
+  -model qwen2.5-coder:1.5b \
+  -num-ctx 16384 -num-predict 768 \
+  -template-reserve 1024 -timeout 10m
+```
+
+The report includes preflight upper-bound tokens, Ollama-reported prompt/output tokens, server phase durations, wall duration, and throughput. Preserve the complete JSON report for each test run.
+
+## Token preflight contract
+
+The tokenizer adapter is deliberately scoped to Qwen2.5-Coder's byte-level BPE family. It uses UTF-8 byte length as a conservative upper bound and adds an explicit hidden-template reserve (default 1,024 tokens). This is not an exact tokenizer count. The budget fails closed if the model family, prompt, reserve, or context does not validate. The Ollama-reported `prompt_eval_count` is retained as runtime evidence and must not exceed the preflight budget.
+
+Do not lower the template reserve without a measured validation against the installed model's actual prompt template. For a different model family, implement and independently validate a compatible estimator before enabling inference.
+
+## Existing core packages
+
+- `internal/logcleaner`: bounded GitHub Actions log cleanup.
+- `internal/classifier`: deterministic error labels and fingerprints.
+- `internal/sourcelocator`: Go/Python diagnostic parsing and rooted workspace reads.
+- `internal/patchvalidator`: strict patch envelope and in-memory candidate validation.
+- `internal/promptbudget`: fail-closed 90% context budget.
+- `internal/ollama`: loopback-only, bounded Ollama adapter with one request and no retry.
+- `internal/tokenizer`: Qwen2.5-Coder byte-level BPE upper-bound estimator.
+
+## Verification
 
 ```sh
 go test -race -count=1 ./...
 go vet ./...
-gofmt -d ./internal
+gofmt -d .
 ```
 
-A non-empty `gofmt -d` result means formatting is not clean. The workflow can be run automatically on matching pushes/PRs or manually from the GitHub Actions tab using `workflow_dispatch`.
+The model smoke test requires a running local Ollama service and a pre-pulled model. Unit tests do not require Ollama or network access.
 
-## CI evidence
+## Safety boundary
 
-The Go core, strict patch validator, prompt budgeter, and loopback Ollama adapter passed GitHub Actions run [#54](https://github.com/loxchi-s/code-test-lab/actions/runs/46329402145) on commit `8759161a29dc623b88618187d1e97fdfb5731a4b`. The run completed `gofmt` validation, race-enabled unit tests for all six packages, and `go vet ./...`. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is now sealed against accidental field mutation, and the client rejects unverified result literals.
-
-## Explicitly not implemented
-
-There is no production tokenizer implementation, GitHub log-fetch adapter, filesystem-level stale-source re-reader, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The in-memory candidate validator already checks source snapshot hashes. Do not assume an upstream `/api/tokenize` endpoint is available in stable Ollama releases; verify the installed Ollama version and endpoint support before designing an adapter. The Ollama adapter cannot be used for inference until a model-compatible conservative tokenizer is provided. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
-
-## Security boundary
-
-Source reads are anchored to an `os.Root` opened on the workspace. Traversal and symlink escapes are rejected by the rooted filesystem API. Reads are capped even if a file grows after its initial stat. The source can still be modified in place while being read; a later patch stage must bind proposals to a content hash and reject stale snapshots.
-
-## Next implementation order
-
-1. Validate prompt budgeting and the Ollama adapter in GitHub Actions.
-2. Implement and independently verify a model-compatible conservative tokenizer adapter against the installed Ollama version; do not rely on an unmerged upstream endpoint proposal. Until then, inference remains blocked.
-3. Add stale-source revalidation and staged candidate verification without touching the working tree.
-4. Add isolated process execution with bounded resources and cancellation.
-5. Add evidence persistence only after the storage contract is designed, then consider publication adapters behind explicit authorization.
+This is an inference and patch-validation harness, not an operating-system security boundary for executing arbitrary generated code. Model output remains untrusted and is never executed or applied by this CLI. Candidate execution requires a separately isolated container/VM with network disabled, bounded CPU/memory/PIDs, read-only inputs, and disposable storage. Unsupported checks are never reported as passed.

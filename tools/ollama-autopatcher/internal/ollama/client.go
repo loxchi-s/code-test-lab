@@ -35,13 +35,27 @@ type Client struct {
 	http     *http.Client
 }
 
-// Response contains model output and server-reported token usage.
+// GenerateConfig contains explicit sampling and runtime parameters.
+type GenerateConfig struct {
+	Temperature  float64
+	TopP         float64
+	TopK         int
+	RepeatPenalty float64
+	RepeatLastN  int
+	NumThread    int
+}
+
+// Response contains model output, server-reported token usage, and phase timings.
 type Response struct {
-	Model           string
-	Text            string
-	PromptTokens    int
-	GeneratedTokens int
-	DoneReason      string
+	Model              string
+	Text               string
+	PromptTokens       int
+	GeneratedTokens    int
+	DoneReason         string
+	TotalDuration      int64
+	LoadDuration       int64
+	PromptEvalDuration int64
+	EvalDuration       int64
 }
 
 // NewClient requires an HTTP endpoint whose host is a loopback IP literal.
@@ -111,8 +125,13 @@ func (c *Client) Close() {
 	c.http.CloseIdleConnections()
 }
 
-// Generate requests a complete response and rejects truncated or over-budget results.
+// Generate preserves the core's deterministic zero-temperature behavior.
 func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget.Result) (Response, error) {
+	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0})
+}
+
+// GenerateWithConfig sends exactly one inference request. It never retries.
+func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt promptbudget.Result, config GenerateConfig) (Response, error) {
 	if c == nil || c.http == nil {
 		return Response{}, fmt.Errorf("Ollama client is not initialized")
 	}
@@ -125,15 +144,19 @@ func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget
 	if err := validateBudget(prompt); err != nil {
 		return Response{}, err
 	}
+	if err := validateGenerateConfig(config); err != nil {
+		return Response{}, err
+	}
 
 	payload := generateRequest{
 		Model:  model,
 		Prompt: prompt.Prompt,
 		Stream: false,
 		Options: generateOptions{
-			NumCtx:      prompt.NumCtx,
-			NumPredict:  prompt.NumPredict,
-			Temperature: 0,
+			NumCtx: prompt.NumCtx, NumPredict: prompt.NumPredict,
+			Temperature: config.Temperature, TopP: config.TopP, TopK: config.TopK,
+			RepeatPenalty: config.RepeatPenalty, RepeatLastN: config.RepeatLastN,
+			NumThread: config.NumThread,
 		},
 	}
 	body, err := json.Marshal(payload)
@@ -193,12 +216,24 @@ func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget
 		responseModel = model
 	}
 	return Response{
-		Model:           responseModel,
-		Text:            envelope.Response,
-		PromptTokens:    envelope.PromptEvalCount,
-		GeneratedTokens: envelope.EvalCount,
-		DoneReason:      envelope.DoneReason,
+		Model: responseModel, Text: envelope.Response,
+		PromptTokens: envelope.PromptEvalCount, GeneratedTokens: envelope.EvalCount,
+		DoneReason: envelope.DoneReason, TotalDuration: envelope.TotalDuration,
+		LoadDuration: envelope.LoadDuration, PromptEvalDuration: envelope.PromptEvalDuration,
+		EvalDuration: envelope.EvalDuration,
 	}, nil
+}
+
+func validateGenerateConfig(config GenerateConfig) error {
+	if config.Temperature < 0 || config.Temperature > 2 ||
+		config.TopP < 0 || config.TopP > 1 ||
+		config.TopK < 0 || config.TopK > 1000 ||
+		config.RepeatPenalty < 0.1 || config.RepeatPenalty > 2 ||
+		config.RepeatLastN < 0 || config.RepeatLastN > 1<<20 ||
+		config.NumThread < 0 || config.NumThread > 1024 {
+		return fmt.Errorf("generation options are outside supported bounds")
+	}
+	return nil
 }
 
 func validateBudget(prompt promptbudget.Result) error {
@@ -231,9 +266,14 @@ type generateRequest struct {
 }
 
 type generateOptions struct {
-	NumCtx      int     `json:"num_ctx"`
-	NumPredict  int     `json:"num_predict"`
-	Temperature float64 `json:"temperature"`
+	NumCtx       int     `json:"num_ctx"`
+	NumPredict   int     `json:"num_predict"`
+	Temperature  float64 `json:"temperature"`
+	TopP         float64 `json:"top_p,omitempty"`
+	TopK         int     `json:"top_k,omitempty"`
+	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
+	RepeatLastN  int     `json:"repeat_last_n,omitempty"`
+	NumThread    int     `json:"num_thread,omitempty"`
 }
 
 type generateResponse struct {
@@ -243,4 +283,8 @@ type generateResponse struct {
 	DoneReason      string `json:"done_reason"`
 	PromptEvalCount int    `json:"prompt_eval_count"`
 	EvalCount       int    `json:"eval_count"`
+	TotalDuration   int64  `json:"total_duration"`
+	LoadDuration   int64  `json:"load_duration"`
+	PromptEvalDuration int64 `json:"prompt_eval_duration"`
+	EvalDuration   int64  `json:"eval_duration"`
 }
