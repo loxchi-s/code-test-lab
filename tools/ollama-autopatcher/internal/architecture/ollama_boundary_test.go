@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestOnlyOllamaAdapterMayImportTransportPackage(t *testing.T) {
+func TestOllamaTransportAndAdapterImportBoundaries(t *testing.T) {
 	_, source, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("cannot locate architecture test source")
@@ -50,8 +50,13 @@ func TestOnlyOllamaAdapterMayImportTransportPackage(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if strings.HasSuffix(importPath, "/internal/ollama") {
+			if strings.HasSuffix(importPath, "/internal/ollama") &&
+				!strings.HasPrefix(filepath.ToSlash(relative), "internal/ollamaadapter/") {
 				t.Errorf("%s imports the low-level Ollama transport; use internal/ollamaadapter instead", relative)
+			}
+			if strings.HasSuffix(importPath, "/internal/ollamaadapter") &&
+				!strings.HasPrefix(filepath.ToSlash(relative), "internal/inferencecomposition/") {
+				t.Errorf("%s imports the Ollama adapter outside the composition root", relative)
 			}
 		}
 		return nil
