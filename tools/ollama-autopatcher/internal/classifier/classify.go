@@ -5,13 +5,13 @@ import "strings"
 type Kind string
 
 const (
-	KindUnknown          Kind = "unknown"
-	KindTimeout          Kind = "timeout"
+	KindUnknown           Kind = "unknown"
+	KindTimeout           Kind = "timeout"
 	KindNetwork           Kind = "network_error"
 	KindMissingDependency Kind = "missing_dependency"
-	KindSyntax             Kind = "syntax_error"
-	KindCompile            Kind = "compile_error"
-	KindTest               Kind = "test_failure"
+	KindSyntax            Kind = "syntax_error"
+	KindCompile           Kind = "compile_error"
+	KindTest              Kind = "test_failure"
 )
 
 // Classification is a coarse deterministic label, not a proposed repair.
@@ -21,8 +21,8 @@ type Classification struct {
 }
 
 var rules = []struct {
-	kind Kind
-	rule string
+	kind    Kind
+	rule    string
 	needles []string
 }{
 	{KindTimeout, "deadline_or_timeout", []string{"context deadline exceeded", "timed out", "timeout"}},
