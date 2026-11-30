@@ -91,6 +91,21 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 		config.SafetyReserve < 0 || config.SafetyReserve >= config.NumCtx-config.NumPredict {
 		return Result{}, fmt.Errorf("invalid output or safety reserve for context size")
 	}
+	maxByRatio := config.NumCtx * maxInputPercent / 100
+	maxByCapacity := config.NumCtx - config.NumPredict - config.SafetyReserve
+	maxInput := maxByRatio
+	if maxByCapacity < maxInput {
+		maxInput = maxByCapacity
+	}
+	// Qwen's ByteLevel tokenizer cannot emit more tokens than input bytes.
+	// Reject before encoding so tokenizer work is bounded by the configured
+	// input-token ceiling rather than the much larger transport byte limit.
+	if len(prompt) > maxInput {
+		return Result{}, fmt.Errorf(
+			"prompt exceeds conservative preflight byte limit of %d; refusing to tokenize",
+			maxInput,
+		)
+	}
 	if estimator == nil || isNilEstimator(estimator) {
 		return Result{}, ErrEstimatorUnavailable
 	}
@@ -106,12 +121,6 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 		return Result{}, fmt.Errorf("token estimator returned an invalid count")
 	}
 
-	maxByRatio := config.NumCtx * maxInputPercent / 100
-	maxByCapacity := config.NumCtx - config.NumPredict - config.SafetyReserve
-	maxInput := maxByRatio
-	if maxByCapacity < maxInput {
-		maxInput = maxByCapacity
-	}
 	if estimated > maxInput {
 		return Result{}, fmt.Errorf(
 			"prompt budget exceeded: estimated %d tokens, maximum %d; refusing to truncate",
