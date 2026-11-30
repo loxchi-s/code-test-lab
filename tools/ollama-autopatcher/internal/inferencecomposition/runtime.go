@@ -2,6 +2,7 @@ package inferencecomposition
 
 import (
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/inferencegate"
@@ -17,7 +18,7 @@ type Runtime struct {
 
 // New wires application ports to Ollama. The renderer and model-bound tokenizer are mandatory.
 func New(endpoint string, timeout time.Duration, renderer inferencegate.TemplateRenderer, estimator *modeltokenizer.Estimator) (*Runtime, error) {
-	if renderer == nil || estimator == nil {
+	if isNilDependency(renderer) || estimator == nil {
 		return nil, fmt.Errorf("inference composition requires a template renderer and model-bound tokenizer")
 	}
 	adapter, err := ollamaadapter.New(endpoint, timeout)
@@ -38,4 +39,17 @@ func (r *Runtime) Close() {
 		return
 	}
 	r.adapter.Close()
+}
+
+func isNilDependency(value any) bool {
+	if value == nil {
+		return true
+	}
+	reflected := reflect.ValueOf(value)
+	switch reflected.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		return reflected.IsNil()
+	default:
+		return false
+	}
 }
