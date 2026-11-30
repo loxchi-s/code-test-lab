@@ -12,8 +12,8 @@ import (
 const maxSourceBytes = 8 << 20
 
 var (
-	pythonLocation = regexp.MustCompile(`File "([^"]+)", line ([0-9]+)`)
-	goLocation     = regexp.MustCompile(`([^\s"'():]+\.go):([0-9]+)(?::([0-9]+))?`)
+	pythonLocation = regexp.MustCompile("File \"([^\"]+)\", line ([0-9]+)")
+	goLocation     = regexp.MustCompile("([^\\s\"'():]+\\.go):([0-9]+)(?::([0-9]+))?")
 )
 
 // Location identifies a source position parsed from a compiler or traceback message.
