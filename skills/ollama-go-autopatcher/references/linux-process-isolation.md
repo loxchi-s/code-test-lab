@@ -20,10 +20,19 @@ Proposed packages:
 - `internal/resourcecontrol`: resource-limit port and policy types.
 - `internal/isolationpolicy`: pure typed mount-plan validation; it rejects arbitrary runtime targets, overlapping mounts, non-canonical paths, and unbounded tmpfs requests. It performs lexical validation only and does not establish filesystem trust.
 - `internal/isolationpolicy.OpenPinnedSources`: Linux-only component-by-component `openat(O_NOFOLLOW|O_DIRECTORY)` source opening. It pins directory descriptors, requires root-owned non-group/world-writable runtime sources, and requires the workspace directory to be owned by the current user with mode `0700`-equivalent privacy. It does not mount the descriptors or prove Bubblewrap consumes them safely.
+- `internal/bubblewrap`: fixed mount/namespace argument builder. It maps inherited descriptors (child FDs 3+) to `--ro-bind-fd` for runtime and `--bind-fd` for the workspace, creates mountpoint directories in deterministic order, and places `/proc` after descriptor-backed mounts.
 - `internal/resourcecontrol/cgroupv2`: Linux cgroup v2 adapter. It owns delegated cgroup creation, limit writes, process membership, telemetry reads, and cleanup.
 - `internal/securityprofile`: versioned seccomp policy artifacts and architecture validation. It must not become a general-purpose utility package.
 
 The orchestration layer depends on ports. Linux adapters implement those ports. Domain and application code must not import `os/exec`, `syscall`, filesystem paths for cgroups, or Bubblewrap-specific types.
+
+## Fixed Bubblewrap mount argument builder
+
+The pure `internal/bubblewrap.BuildMountArguments` builder accepts only a non-forgeable `PinnedPlan` and a bounded tmpfs size. It produces a fixed argument prefix and borrowed `ExtraFiles` in the same order. Go `os/exec` maps those files to child descriptors starting at 3, which the builder references with `--ro-bind-fd` for runtime directories and `--bind-fd` for the single staged workspace.
+
+The generated prefix always requests user, PID, IPC, UTS, and network namespaces, a new session, parent-death behavior, and a cleared environment. It creates deterministic mountpoint directories, applies descriptor-backed mounts, then mounts bounded `/tmp`, `/proc`, and minimal `/dev`, and changes directory to `/workspace`. Descriptor-backed mounts are deliberately processed before mounting the new `/proc`, because Bubblewrap v0.11.1 resolves `--ro-bind-fd` and `--bind-fd` through `/proc/self/fd`.
+
+The builder returns only a prefix. It does not select or append the command, verify the Bubblewrap binary/version, load seccomp, set resource limits, establish the start barrier, launch a process, or clean up descendants. A future launcher must append only a trusted absolute executable after `--`, preserve the pinned descriptor lifetime, verify the required Bubblewrap feature version, and fail closed if any preflight is unavailable.
 
 ## Pinned filesystem sources
 
