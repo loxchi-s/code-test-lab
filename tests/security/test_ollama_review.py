@@ -517,3 +517,45 @@ def test_request_review_fails_closed_without_retry(
             "review this diff",
         )
     assert opener.calls == 1
+
+
+def test_request_review_rejects_duplicate_category_keys_without_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    duplicate_json = (
+        '{"findings":[],"assessments":{'
+        '"modularity":{"status":"no_candidate","summary":"first"},'
+        '"modularity":{"status":"candidate_reported","summary":"second"}'
+        '}}'
+    )
+
+    class FakeResponse:
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, limit: int) -> bytes:
+            return json.dumps({
+                "response": duplicate_json,
+                "done": True,
+            }).encode("utf-8")
+
+    class FakeOpener:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def open(self, request: object, timeout: int) -> FakeResponse:
+            self.calls += 1
+            return FakeResponse()
+
+    opener = FakeOpener()
+    monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: opener)
+    with pytest.raises(ValueError, match="Duplicate JSON object key"):
+        MODULE.request_review(
+            "http://127.0.0.1:11434",
+            "qwen2.5-coder:1.5b",
+            "review this diff",
+        )
+    assert opener.calls == 1
