@@ -1,0 +1,151 @@
+package inferencegate
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/modeltokenizer"
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
+)
+
+// ModelInspector is the read-only port used to inspect the installed model.
+type ModelInspector interface {
+	Inspect(ctx context.Context, model string) (ollama.ModelInfo, error)
+}
+
+// TemplateRenderer must render the exact inspected Ollama template semantics.
+// Implementations must fail closed for unsupported template functions or syntax.
+type TemplateRenderer interface {
+	Render(ctx context.Context, template string, input PromptInput) (string, error)
+}
+
+// ModelBoundEstimator verifies the model/template binding before counting tokens.
+type ModelBoundEstimator interface {
+	promptbudget.TokenEstimator
+	ValidateModel(modelTag, modelDigest, template string) error
+}
+
+// Generator is the low-level Ollama generation port.
+type Generator interface {
+	Generate(ctx context.Context, model string, prompt promptbudget.Result) (ollama.Response, error)
+}
+
+// PromptInput is the typed, untrusted content supplied to the renderer.
+type PromptInput struct {
+	System string
+	User   string
+}
+
+// Request contains generation limits; NumCtx always comes from inspected metadata.
+type Request struct {
+	Model         string
+	Input         PromptInput
+	NumPredict    int
+	SafetyReserve int
+}
+
+// Gate is the application orchestration boundary for inference.
+type Gate struct {
+	inspector ModelInspector
+	renderer  TemplateRenderer
+	estimator ModelBoundEstimator
+	generator Generator
+}
+
+// New constructs a gate only when every required port is present.
+func New(
+	inspector ModelInspector,
+	renderer TemplateRenderer,
+	estimator ModelBoundEstimator,
+	generator Generator,
+) (*Gate, error) {
+	if isNil(inspector) || isNil(renderer) || isNil(estimator) || isNil(generator) {
+		return nil, fmt.Errorf("inference gate requires inspector, renderer, estimator, and generator")
+	}
+	return &Gate{
+		inspector: inspector,
+		renderer:  renderer,
+		estimator: estimator,
+		generator: generator,
+	}, nil
+}
+
+// Generate enforces inspect -> identity validation -> render -> budget -> inference.
+// It never truncates prompt content and stops on any failed precondition.
+func (g *Gate) Generate(ctx context.Context, request Request) (ollama.Response, error) {
+	if g == nil || isNil(g.inspector) || isNil(g.renderer) || isNil(g.estimator) || isNil(g.generator) {
+		return ollama.Response{}, fmt.Errorf("inference gate is not initialized")
+	}
+	if ctx == nil {
+		return ollama.Response{}, fmt.Errorf("inference context must not be nil")
+	}
+	if strings.TrimSpace(request.Model) == "" {
+		return ollama.Response{}, fmt.Errorf("model tag must not be empty")
+	}
+	if strings.TrimSpace(request.Input.System) == "" && strings.TrimSpace(request.Input.User) == "" {
+		return ollama.Response{}, fmt.Errorf("prompt input must not be empty")
+	}
+	if err := ctx.Err(); err != nil {
+		return ollama.Response{}, err
+	}
+
+	model, err := g.inspector.Inspect(ctx, request.Model)
+	if err != nil {
+		return ollama.Response{}, fmt.Errorf("inspect target model: %w", err)
+	}
+	if model.ModelTag != request.Model || model.ContextLength < 1 || strings.TrimSpace(model.Template) == "" {
+		return ollama.Response{}, fmt.Errorf("inspected model metadata is incomplete or inconsistent")
+	}
+	if err := g.estimator.ValidateModel(model.ModelTag, model.Digest, model.Template); err != nil {
+		return ollama.Response{}, fmt.Errorf("validate tokenizer/model identity: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return ollama.Response{}, err
+	}
+
+	rendered, err := g.renderer.Render(ctx, model.Template, request.Input)
+	if err != nil {
+		return ollama.Response{}, fmt.Errorf("render inspected Ollama template: %w", err)
+	}
+	if strings.TrimSpace(rendered) == "" {
+		return ollama.Response{}, fmt.Errorf("template renderer returned an empty prompt")
+	}
+	if err := ctx.Err(); err != nil {
+		return ollama.Response{}, err
+	}
+
+	budget, err := promptbudget.Build(rendered, promptbudget.Config{
+		NumCtx:        model.ContextLength,
+		NumPredict:    request.NumPredict,
+		SafetyReserve: request.SafetyReserve,
+	}, g.estimator)
+	if err != nil {
+		return ollama.Response{}, fmt.Errorf("build prompt budget: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return ollama.Response{}, err
+	}
+
+	result, err := g.generator.Generate(ctx, request.Model, budget)
+	if err != nil {
+		return ollama.Response{}, fmt.Errorf("generate with verified prompt: %w", err)
+	}
+	return result, nil
+}
+
+func isNil(value any) bool {
+	if value == nil {
+		return true
+	}
+	switch v := value.(type) {
+	case interface{ IsNil() bool }:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+// Compile-time assertion documents the production estimator adapter contract.
+var _ ModelBoundEstimator = (*modeltokenizer.Estimator)(nil)
