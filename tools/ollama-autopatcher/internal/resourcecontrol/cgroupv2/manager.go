@@ -53,6 +53,9 @@ func New(root string, fs FileSystem) (*Manager, error) {
 }
 
 func (m *Manager) Create(ctx context.Context, id string, limits resourcecontrol.Limits) (resourcecontrol.Group, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("cgroup creation context must not be nil")
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
