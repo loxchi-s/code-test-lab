@@ -109,7 +109,7 @@ type blockingRenderer struct {
 }
 
 func (r *blockingRenderer) Render(ctx context.Context, _ string, _ inferencegate.PromptInput) (string, error) {
-	close(r.entered)
+	r.entered <- struct{}{}
 	select {
 	case <-r.release:
 		return "rendered", nil
@@ -145,7 +145,7 @@ func TestRuntimeCloseWaitsForInFlightGenerate(t *testing.T) {
 	t.Parallel()
 
 	renderer := &blockingRenderer{
-		entered: make(chan struct{}),
+		entered: make(chan struct{}, 2),
 		release: make(chan struct{}),
 	}
 	gate, err := inferencegate.New(
@@ -204,5 +204,72 @@ func TestRuntimeCloseWaitsForInFlightGenerate(t *testing.T) {
 		NumPredict: 4, SafetyReserve: 1,
 	}); err == nil {
 		t.Fatal("Generate() accepted a request after Close()")
+	}
+}
+
+
+func TestRuntimeCloseWaitsForMultipleConcurrentGenerates(t *testing.T) {
+	t.Parallel()
+
+	renderer := &blockingRenderer{
+		entered: make(chan struct{}, 2),
+		release: make(chan struct{}),
+	}
+	gate, err := inferencegate.New(
+		lifecycleInspector{}, renderer, lifecycleEstimator{}, lifecycleGenerator{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &Runtime{gate: gate}
+
+	const requests = 2
+	generateDone := make(chan error, requests)
+	for i := 0; i < requests; i++ {
+		go func() {
+			_, generateErr := runtime.Generate(context.Background(), inferencegate.Request{
+				Model: "test:latest", Input: inferencegate.PromptInput{User: "parallel"},
+				NumPredict: 4, SafetyReserve: 1,
+			})
+			generateDone <- generateErr
+		}()
+	}
+
+	for i := 0; i < requests; i++ {
+		select {
+		case <-renderer.entered:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("only %d concurrent Generate() calls reached renderer", i)
+		}
+	}
+
+	closeDone := make(chan struct{})
+	go func() {
+		runtime.Close()
+		close(closeDone)
+	}()
+
+	select {
+	case <-closeDone:
+		t.Fatal("Close() returned while concurrent Generate() calls were in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(renderer.release)
+	for i := 0; i < requests; i++ {
+		select {
+		case generateErr := <-generateDone:
+			if generateErr != nil {
+				t.Fatalf("concurrent Generate() failed: %v", generateErr)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("concurrent Generate() call %d did not finish", i+1)
+		}
+	}
+
+	select {
+	case <-closeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close() did not return after all concurrent requests completed")
 	}
 }
