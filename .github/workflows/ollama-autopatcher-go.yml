@@ -65,9 +65,9 @@ jobs:
       - name: Verify formatting
         shell: bash
         run: |
-          files="$(gofmt -l .)"
-          if [[ -n "$files" ]]; then
-            printf '%s\n' "$files"
+          diff="$(gofmt -d .)"
+          if [[ -n "$diff" ]]; then
+            printf '%s\n' "$diff"
             echo "::error::Go source is not gofmt-clean"
             exit 1
           fi
