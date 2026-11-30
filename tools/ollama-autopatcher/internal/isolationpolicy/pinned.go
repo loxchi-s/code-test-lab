@@ -2,6 +2,7 @@ package isolationpolicy
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"sync"
 )
@@ -73,17 +74,16 @@ func OpenPinnedSources(plan MountPlan) (*PinnedPlan, error) {
 	fail := func(cause error) (*PinnedPlan, error) {
 		return nil, errors.Join(cause, pinned.Close())
 	}
-	for i, mount := range plan.Runtime {
+	for _, mount := range plan.Runtime {
 		file, err := openPinnedDirectory(mount.Source, false)
 		if err != nil {
-			return fail(errors.New("runtime mount source " + mount.Source + ": " + err.Error()))
+			return fail(fmt.Errorf("runtime mount source %q: %w", mount.Source, err))
 		}
 		pinned.mounts = append(pinned.mounts, PinnedMount{file: file, target: mount.Target})
-		_ = i
 	}
 	file, err := openPinnedDirectory(plan.Workspace.Source, true)
 	if err != nil {
-		return fail(errors.New("workspace mount source " + plan.Workspace.Source + ": " + err.Error()))
+		return fail(fmt.Errorf("workspace mount source %q: %w", plan.Workspace.Source, err))
 	}
 	pinned.mounts = append(pinned.mounts, PinnedMount{file: file, target: plan.Workspace.Target, workspace: true})
 	return pinned, nil
