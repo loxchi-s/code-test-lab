@@ -6,6 +6,11 @@ import (
 	"testing"
 )
 
+type pointerEstimator struct{}
+
+func (*pointerEstimator) EstimateTokens(string) (int, error) { return 1, nil }
+func (*pointerEstimator) Name() string { return "pointer" }
+
 type fixedEstimator struct {
 	tokens int
 	err    error
@@ -58,6 +63,14 @@ func TestBuildResultCarriesVerifiedProvenance(t *testing.T) {
 	result.Prompt = "different prompt"
 	if result.Verified() {
 		t.Fatal("mutated prompt must invalidate budget provenance")
+	}
+}
+
+func TestBuildRejectsTypedNilEstimator(t *testing.T) {
+	var estimator *pointerEstimator
+	_, err := Build("prompt", Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}, estimator)
+	if !errors.Is(err, ErrEstimatorUnavailable) {
+		t.Fatalf("expected typed nil estimator to be rejected, got %v", err)
 	}
 }
 
