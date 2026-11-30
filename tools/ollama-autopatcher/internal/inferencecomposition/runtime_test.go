@@ -207,7 +207,6 @@ func TestRuntimeCloseWaitsForInFlightGenerate(t *testing.T) {
 	}
 }
 
-
 func TestRuntimeCloseWaitsForMultipleConcurrentGenerates(t *testing.T) {
 	t.Parallel()
 
