@@ -27,8 +27,11 @@ The initial Go core lives in `tools/ollama-autopatcher/` as a standalone
 standard-library-only module. Current packages cover bounded log cleanup,
 coarse deterministic error classification/fingerprinting, Go/Python
 source-location parsing with workspace containment checks, strict `<old>/<new>`
-envelope parsing, and in-memory unique-match candidate generation with SHA-256
-hashes. Unit tests are included beside each package, and a dedicated GitHub
+envelope parsing, in-memory unique-match candidate generation with SHA-256
+hashes, stale-snapshot validation, and a fail-closed prompt budget package.
+The prompt budget package requires a model-compatible token estimator; no
+production tokenizer adapter is implemented yet. Unit tests are included beside
+each package, and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
 This is not yet a complete auto-patcher. GitHub log acquisition, Ollama
@@ -90,8 +93,11 @@ Rules:
    paths against an explicit workspace root, reject traversal and symlink
    escapes, verify regular files, and extract a bounded line window.
 5. **Prompt construction:** include the error summary, fingerprint, relevant
-   source window, language, and strict output contract. Enforce a token/input
-   budget before inference. Never rely on Ollama silently truncating input.
+   source window, language, and strict output contract. Require a tokenizer
+   compatible with the target model; if no estimator is available or estimation
+   fails, stop before inference. Keep estimated input at or below 90% of the
+   configured context and reserve output tokens plus a safety margin. Never
+   truncate, summarize away, or rely on Ollama silently truncating input.
 6. **Patch proposal (Ollama):** request only the exact patch format. Use a
    loopback-only endpoint by default, bounded request/response sizes, and
    explicit connect/read timeouts. Treat output as untrusted.
