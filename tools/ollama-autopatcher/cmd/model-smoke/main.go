@@ -36,11 +36,20 @@ type report struct {
 	Output                string  `json:"output"`
 }
 
+type tokenizerReport struct {
+	Mode                 string `json:"mode"`
+	Model                string `json:"model"`
+	Estimator            string `json:"estimator"`
+	EstimatedInputTokens int    `json:"estimated_input_tokens"`
+	TemplateReserve      int    `json:"template_reserve"`
+}
+
 func main() {
 	var (
 		model           = flag.String("model", "qwen2.5-coder:1.5b", "Ollama model tag")
 		endpoint        = flag.String("endpoint", "http://127.0.0.1:11434", "loopback Ollama endpoint")
 		tokenizerJSON   = flag.String("tokenizer-json", "tokenizer.json", "local Hugging Face tokenizer.json")
+		tokenizerOnly   = flag.Bool("tokenizer-only", false, "validate tokenizer and budget without calling Ollama")
 		numCtx          = flag.Int("num-ctx", 16384, "model context size")
 		numPredict      = flag.Int("num-predict", 768, "maximum generated tokens")
 		safetyReserve   = flag.Int("safety-reserve", 256, "reserved context tokens")
@@ -71,11 +80,27 @@ func main() {
 		fail("initialize model tokenizer: %v", err)
 	}
 	budget, err := promptbudget.Build(string(prompt), promptbudget.Config{
-		NumCtx: *numCtx, NumPredict: *numPredict, SafetyReserve: *safetyReserve,
+		NumCtx:        *numCtx,
+		NumPredict:    *numPredict,
+		SafetyReserve: *safetyReserve,
 	}, estimator)
 	if err != nil {
 		fail("prompt preflight rejected: %v", err)
 	}
+	if *tokenizerOnly {
+		check := tokenizerReport{
+			Mode:                 "tokenizer_check",
+			Model:                *model,
+			Estimator:            budget.Estimator,
+			EstimatedInputTokens: budget.EstimatedInputTokens,
+			TemplateReserve:      *templateReserve,
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(check); err != nil {
+			fail("encode tokenizer report: %v", err)
+		}
+		return
+	}
+
 	client, err := ollama.NewClient(*endpoint, *timeout)
 	if err != nil {
 		fail("initialize Ollama client: %v", err)
@@ -85,8 +110,12 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	config := ollama.GenerateConfig{
-		Temperature: *temperature, TopP: *topP, TopK: *topK,
-		RepeatPenalty: *repeatPenalty, RepeatLastN: *repeatLastN, NumThread: *numThread,
+		Temperature:   *temperature,
+		TopP:          *topP,
+		TopK:          *topK,
+		RepeatPenalty: *repeatPenalty,
+		RepeatLastN:   *repeatLastN,
+		NumThread:     *numThread,
 	}
 	started := time.Now()
 	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
@@ -96,19 +125,25 @@ func main() {
 	}
 
 	out := report{
-		Model: result.Model, Estimator: budget.Estimator,
-		EstimatedInputTokens: budget.EstimatedInputTokens,
-		ActualPromptTokens: result.PromptTokens, MaxInputTokens: budget.MaxInputTokens,
-		GeneratedTokens: result.GeneratedTokens, NumCtx: budget.NumCtx,
-		NumPredict: budget.NumPredict, Attempts: 1, RetryCount: 0,
-		WallDurationMS: wallDuration.Milliseconds(),
-		TotalDurationMS: nsToMS(result.TotalDuration),
-		LoadDurationMS: nsToMS(result.LoadDuration),
-		PromptEvalDurationMS: nsToMS(result.PromptEvalDuration),
-		EvalDurationMS: nsToMS(result.EvalDuration),
+		Model:                 result.Model,
+		Estimator:             budget.Estimator,
+		EstimatedInputTokens:  budget.EstimatedInputTokens,
+		ActualPromptTokens:    result.PromptTokens,
+		MaxInputTokens:        budget.MaxInputTokens,
+		GeneratedTokens:       result.GeneratedTokens,
+		NumCtx:                budget.NumCtx,
+		NumPredict:            budget.NumPredict,
+		Attempts:              1,
+		RetryCount:            0,
+		WallDurationMS:        wallDuration.Milliseconds(),
+		TotalDurationMS:       nsToMS(result.TotalDuration),
+		LoadDurationMS:        nsToMS(result.LoadDuration),
+		PromptEvalDurationMS:  nsToMS(result.PromptEvalDuration),
+		EvalDurationMS:        nsToMS(result.EvalDuration),
 		PromptTokensPerSecond: rate(result.PromptTokens, result.PromptEvalDuration),
 		OutputTokensPerSecond: rate(result.GeneratedTokens, result.EvalDuration),
-		DoneReason: result.DoneReason, Output: result.Text,
+		DoneReason:            result.DoneReason,
+		Output:                result.Text,
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
 		fail("encode report: %v", err)

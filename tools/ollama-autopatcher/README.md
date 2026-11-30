@@ -14,7 +14,15 @@ curl --fail --location --output .model-assets/qwen2.5-coder-1.5b/tokenizer.json 
   https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
 ```
 
-The upstream tokenizer asset is about 7 MB. Keep model assets outside Git; `.model-assets/` should be ignored. The loader rejects unsupported tokenizer compositions rather than silently using a fallback.
+The upstream tokenizer asset is about 7 MB. Keep model assets outside Git; `.model-assets/` should be ignored. The loader rejects unsupported tokenizer compositions rather than silently using a fallback. CI also downloads this public tokenizer asset and runs the tokenizer-only preflight path; it does not download model weights or run inference.
+
+To validate the local tokenizer asset without contacting Ollama:
+
+```sh
+printf 'Tokenizer smoke test' | go run ./cmd/model-smoke \
+  -tokenizer-only \
+  -tokenizer-json .model-assets/qwen2.5-coder-1.5b/tokenizer.json
+```
 
 ## Run one model inference
 

@@ -48,9 +48,19 @@ jobs:
 
       - name: Download and verify pinned dependencies
         run: |
-          go mod download
+          go mod download github.com/surya-mp/go-tokenizer@v0.1.4
+          go mod download golang.org/x/text@v0.42.0
           go mod verify
           cat go.sum
+
+      - name: Verify Qwen2.5 tokenizer asset
+        run: |
+          curl --fail --location --silent --show-error --max-time 60 \
+            --output /tmp/qwen-tokenizer.json \
+            https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
+          printf 'Architecture health check tokenizer smoke test' | \
+            go run ./cmd/model-smoke -tokenizer-only \
+              -tokenizer-json /tmp/qwen-tokenizer.json
 
       - name: Verify formatting
         shell: bash

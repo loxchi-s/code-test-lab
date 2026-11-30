@@ -38,12 +38,12 @@ type Client struct {
 
 // GenerateConfig contains explicit sampling and runtime parameters.
 type GenerateConfig struct {
-	Temperature  float64
-	TopP         float64
-	TopK         int
+	Temperature   float64
+	TopP          float64
+	TopK          int
 	RepeatPenalty float64
-	RepeatLastN  int
-	NumThread    int
+	RepeatLastN   int
+	NumThread     int
 }
 
 // Response contains model output, server-reported token usage, and phase timings.
@@ -154,10 +154,14 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 		Prompt: prompt.Prompt,
 		Stream: false,
 		Options: generateOptions{
-			NumCtx: prompt.NumCtx, NumPredict: prompt.NumPredict,
-			Temperature: config.Temperature, TopP: config.TopP, TopK: config.TopK,
-			RepeatPenalty: config.RepeatPenalty, RepeatLastN: config.RepeatLastN,
-			NumThread: config.NumThread,
+			NumCtx:        prompt.NumCtx,
+			NumPredict:    prompt.NumPredict,
+			Temperature:   config.Temperature,
+			TopP:          config.TopP,
+			TopK:          config.TopK,
+			RepeatPenalty: config.RepeatPenalty,
+			RepeatLastN:   config.RepeatLastN,
+			NumThread:     config.NumThread,
 		},
 	}
 	body, err := json.Marshal(payload)
@@ -220,11 +224,15 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 		responseModel = model
 	}
 	return Response{
-		Model: responseModel, Text: envelope.Response,
-		PromptTokens: envelope.PromptEvalCount, GeneratedTokens: envelope.EvalCount,
-		DoneReason: envelope.DoneReason, TotalDuration: envelope.TotalDuration,
-		LoadDuration: envelope.LoadDuration, PromptEvalDuration: envelope.PromptEvalDuration,
-		EvalDuration: envelope.EvalDuration,
+		Model:              responseModel,
+		Text:               envelope.Response,
+		PromptTokens:       envelope.PromptEvalCount,
+		GeneratedTokens:    envelope.EvalCount,
+		DoneReason:         envelope.DoneReason,
+		TotalDuration:      envelope.TotalDuration,
+		LoadDuration:       envelope.LoadDuration,
+		PromptEvalDuration: envelope.PromptEvalDuration,
+		EvalDuration:       envelope.EvalDuration,
 	}, nil
 }
 
@@ -273,25 +281,25 @@ type generateRequest struct {
 }
 
 type generateOptions struct {
-	NumCtx       int     `json:"num_ctx"`
-	NumPredict   int     `json:"num_predict"`
-	Temperature  float64 `json:"temperature"`
-	TopP         float64 `json:"top_p,omitempty"`
-	TopK         int     `json:"top_k,omitempty"`
+	NumCtx        int     `json:"num_ctx"`
+	NumPredict    int     `json:"num_predict"`
+	Temperature   float64 `json:"temperature"`
+	TopP          float64 `json:"top_p,omitempty"`
+	TopK          int     `json:"top_k,omitempty"`
 	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
-	RepeatLastN  int     `json:"repeat_last_n,omitempty"`
-	NumThread    int     `json:"num_thread,omitempty"`
+	RepeatLastN   int     `json:"repeat_last_n,omitempty"`
+	NumThread     int     `json:"num_thread,omitempty"`
 }
 
 type generateResponse struct {
-	Model           string `json:"model"`
-	Response        string `json:"response"`
-	Done            bool   `json:"done"`
-	DoneReason      string `json:"done_reason"`
-	PromptEvalCount int    `json:"prompt_eval_count"`
-	EvalCount       int    `json:"eval_count"`
-	TotalDuration   int64  `json:"total_duration"`
-	LoadDuration   int64  `json:"load_duration"`
-	PromptEvalDuration int64 `json:"prompt_eval_duration"`
-	EvalDuration   int64  `json:"eval_duration"`
+	Model              string `json:"model"`
+	Response           string `json:"response"`
+	Done               bool   `json:"done"`
+	DoneReason         string `json:"done_reason"`
+	PromptEvalCount    int    `json:"prompt_eval_count"`
+	EvalCount          int    `json:"eval_count"`
+	TotalDuration      int64  `json:"total_duration"`
+	LoadDuration       int64  `json:"load_duration"`
+	PromptEvalDuration int64  `json:"prompt_eval_duration"`
+	EvalDuration       int64  `json:"eval_duration"`
 }
