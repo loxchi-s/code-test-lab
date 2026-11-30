@@ -67,4 +67,3 @@ func RevalidateSnapshot(rootPath string, snapshot Window) error {
 	}
 	return nil
 }
-
