@@ -57,9 +57,8 @@ func ParseLocation(diagnostic string) (Location, error) {
 	return Location{}, fmt.Errorf("no supported source location in diagnostic")
 }
 
-// ExtractWindow resolves a diagnostic path inside root and returns a bounded excerpt.
-// Symlink targets outside root, non-regular files, and oversized files are rejected.
-func ExtractWindow(root, diagnostic string, radius int) (Window, error) {
+// ExtractWindow uses os.Root to prevent path traversal and symlink escapes.
+func ExtractWindow(rootPath, diagnostic string, radius int) (Window, error) {
 	if radius < 0 || radius > 100 {
 		return Window{}, fmt.Errorf("radius must be between 0 and 100")
 	}
@@ -67,7 +66,7 @@ func ExtractWindow(root, diagnostic string, radius int) (Window, error) {
 	if err != nil {
 		return Window{}, err
 	}
-	rootAbs, err := filepath.Abs(root)
+	rootAbs, err := filepath.Abs(rootPath)
 	if err != nil {
 		return Window{}, fmt.Errorf("resolve workspace: %w", err)
 	}
@@ -75,22 +74,31 @@ func ExtractWindow(root, diagnostic string, radius int) (Window, error) {
 	if err != nil {
 		return Window{}, fmt.Errorf("resolve workspace symlinks: %w", err)
 	}
-	candidate := location.Path
-	if !filepath.IsAbs(candidate) {
-		candidate = filepath.Join(rootReal, candidate)
-	}
-	candidate = filepath.Clean(candidate)
-	realPath, err := filepath.EvalSymlinks(candidate)
+	root, err := os.OpenRoot(rootReal)
 	if err != nil {
-		return Window{}, fmt.Errorf("resolve source path: %w", err)
+		return Window{}, fmt.Errorf("open workspace root: %w", err)
 	}
-	relative, err := filepath.Rel(rootReal, realPath)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	defer root.Close()
+
+	relative := filepath.Clean(location.Path)
+	if filepath.IsAbs(relative) {
+		realPath, resolveErr := filepath.EvalSymlinks(relative)
+		if resolveErr != nil {
+			return Window{}, fmt.Errorf("resolve absolute source path: %w", resolveErr)
+		}
+		relative, err = filepath.Rel(rootReal, realPath)
+		if err != nil {
+			return Window{}, fmt.Errorf("resolve source relative path: %w", err)
+		}
+	}
+	if relative == "." || relative == ".." || filepath.IsAbs(relative) ||
+		strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		return Window{}, fmt.Errorf("source path escapes workspace")
 	}
-	file, err := os.Open(realPath)
+
+	file, err := root.Open(relative)
 	if err != nil {
-		return Window{}, fmt.Errorf("open source: %w", err)
+		return Window{}, fmt.Errorf("open source within workspace: %w", err)
 	}
 	defer file.Close()
 	info, err := file.Stat()
@@ -110,6 +118,7 @@ func ExtractWindow(root, diagnostic string, radius int) (Window, error) {
 	if len(content) == 0 {
 		return Window{}, fmt.Errorf("source file is empty")
 	}
+
 	normalized := strings.ReplaceAll(string(content), "\r\n", "\n")
 	lines := strings.Split(normalized, "\n")
 	if strings.HasSuffix(normalized, "\n") {
