@@ -13,9 +13,13 @@ SIMPLIFIED_SERVICE_BLOB = "e700558db3aba8589bda02f4d87d30d374a8648a"
 CONTRACT_SUITE_BLOB = "4b0c8e6355dc6f8463fa012eb453dea563dd8f8b"
 
 
-def test_ci_checks_out_exact_dorker_commits_and_verifies_blobs() -> None:
+def _workflow_steps() -> list[dict]:
     workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-    steps = workflow["jobs"]["quality"]["steps"]
+    return workflow["jobs"]["quality"]["steps"]
+
+
+def test_ci_checks_out_exact_dorker_commits_and_verifies_blobs() -> None:
+    steps = _workflow_steps()
     baseline = next(step for step in steps if step.get("name") == "Checkout Dorker baseline source")
     simplified = next(step for step in steps if step.get("name") == "Checkout Dorker simplified source")
     for step in (baseline, simplified):
@@ -32,8 +36,11 @@ def test_ci_checks_out_exact_dorker_commits_and_verifies_blobs() -> None:
     verify = next(step for step in steps if step.get("id") == "dorker-source-validation")
     script = verify["run"]
     for expected in (
-        BASELINE_COMMIT, SIMPLIFIED_COMMIT, BASELINE_SERVICE_BLOB,
-        SIMPLIFIED_SERVICE_BLOB, CONTRACT_SUITE_BLOB,
+        BASELINE_COMMIT,
+        SIMPLIFIED_COMMIT,
+        BASELINE_SERVICE_BLOB,
+        SIMPLIFIED_SERVICE_BLOB,
+        CONTRACT_SUITE_BLOB,
     ):
         assert expected in script
     assert "git -C" in script
@@ -42,20 +49,19 @@ def test_ci_checks_out_exact_dorker_commits_and_verifies_blobs() -> None:
 
 
 def test_contract_runner_uses_checked_out_source_and_read_only_mount() -> None:
-    workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-    steps = workflow["jobs"]["quality"]["steps"]
+    steps = _workflow_steps()
     quality = next(
         step for step in steps
         if step.get("name") == "Run quality checks without network or credentials"
     )
     run = quality["run"]
-    assert '--network none' in run
-    assert '--read-only' in run
-    assert 'dst=/workspace/dorker-source,readonly' in run
+    assert "--network none" in run
+    assert "--read-only" in run
+    assert "dst=/workspace/dorker-source,readonly" in run
     assert "--source-root /workspace/dorker-source" in run
     assert "tests/fixtures/ponytail" not in run
 
     runner = (ROOT / "tests/ponytail/run_comparison.py").read_text(encoding="utf-8")
     assert "tests/fixtures/ponytail" not in runner
-    assert "baseline / \"agent-lab\"" in runner
-    assert "tests\" / \"test_remote_audit_service.py\"" in runner
+    assert 'source_root / "baseline" / "agent-lab"' in runner
+    assert '"test_remote_audit_service.py"' in runner
