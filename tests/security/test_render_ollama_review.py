@@ -38,9 +38,8 @@ def _report(**overrides: object) -> dict[str, object]:
             item["category"] for item in findings if isinstance(item, dict)
         }
         categories = sorted(MODULE.CATEGORIES)
-        report["assessments"] = [
-            {
-                "category": category,
+        report["assessments"] = {
+            category: {
                 "status": (
                     "candidate_reported"
                     if category in finding_categories
@@ -49,7 +48,7 @@ def _report(**overrides: object) -> dict[str, object]:
                 "summary": "Inspected the changed code for this architecture dimension.",
             }
             for category in categories
-        ]
+        }
     return report
 
 
@@ -150,17 +149,18 @@ def test_renderer_rejects_mismatched_rejection_diagnostics() -> None:
 
 def test_renderer_rejects_missing_architecture_dimension() -> None:
     report = _report()
-    report["assessments"] = report["assessments"][:-1]
-    with pytest.raises(ValueError, match="all five"):
+    del report["assessments"]["testability"]
+    with pytest.raises(ValueError, match="exactly the five"):
         MODULE.render_markdown(report)
 
 
-def test_renderer_rejects_duplicate_architecture_dimension() -> None:
+def test_renderer_rejects_extra_architecture_dimension() -> None:
     report = _report()
-    assessments = report["assessments"]
-    assert isinstance(assessments, list)
-    assessments[-1] = dict(assessments[0])
-    with pytest.raises(ValueError, match="duplicate"):
+    report["assessments"]["unexpected"] = {
+        "status": "no_candidate",
+        "summary": "Unexpected dimension.",
+    }
+    with pytest.raises(ValueError, match="exactly the five"):
         MODULE.render_sarif(report)
 
 
