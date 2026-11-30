@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 MAX_DIFF_BYTES = 49_152
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_FINDINGS = 5
+MAX_RETRIES = 1
 FINDING_TEXT_LIMITS = {"title": 120, "file": 500, "rationale": 400, "recommendation": 400}
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
 SEVERITIES = {"critical", "high", "medium", "low", "info"}
@@ -248,7 +249,7 @@ def request_review(
     opener = build_opener(ProxyHandler({}), RejectRedirectHandler())
     retry_reason = ""
 
-    for attempt in range(2):
+    for attempt in range(MAX_RETRIES + 1):
         current_prompt = prompt
         if attempt:
             current_prompt += (
@@ -314,8 +315,8 @@ def request_review(
         except ValueError as exc:
             metrics["attempts"] = attempt + 1
             metrics["calls"].append(call_metrics)
-            if attempt == 1:
-                raise ValueError(f"Model output remained invalid after 2 attempts: {exc}") from exc
+            if attempt >= MAX_RETRIES:
+                raise ValueError(f"Model output remained invalid after {attempt + 1} attempts: {exc}") from exc
             metrics["retry_count"] = 1
             retry_reason = str(exc)
             continue
@@ -335,29 +336,7 @@ def validate_findings(
     """Keep only findings backed by exact changed-line evidence."""
     if set(result) != {"findings", "assessments"} or not isinstance(result["findings"], list):
         raise ValueError("Review result must contain findings and assessments arrays")
-    assessments = result["assessments"]
-    if not isinstance(assessments, list) or len(assessments) != len(CATEGORIES):
-        raise ValueError("Review must assess all five architecture categories exactly once")
-    seen_categories: set[str] = set()
-    for assessment in assessments:
-        if (
-            not isinstance(assessment, dict)
-            or set(assessment) != {"category", "status", "summary"}
-            or not isinstance(assessment.get("category"), str)
-            or assessment.get("category") not in CATEGORIES
-            or not isinstance(assessment.get("status"), str)
-            or assessment.get("status") not in {"candidate_reported", "no_candidate"}
-            or not isinstance(assessment.get("summary"), str)
-            or not assessment["summary"].strip()
-            or len(assessment["summary"]) > 300
-        ):
-            raise ValueError("Review contains an invalid category assessment")
-        category = assessment["category"]
-        if category in seen_categories:
-            raise ValueError("Review contains a duplicate architecture category assessment")
-        seen_categories.add(category)
-    if seen_categories != CATEGORIES:
-        raise ValueError("Review did not cover all five architecture categories")
+    validate_assessments(result["assessments"])
     findings = result["findings"]
     if len(findings) > MAX_FINDINGS:
         raise ValueError(f"Review returned more than {MAX_FINDINGS} findings")
@@ -424,7 +403,7 @@ def main() -> int:
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,100}", model):
         raise ValueError("Invalid model tag")
     diff, changed_paths = load_diff(args.diff)
-    result = request_review(
+    result, inference_metrics = request_review(
         os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434"),
         model,
         build_prompt(diff),
@@ -439,6 +418,7 @@ def main() -> int:
         "review_type": "experimental_non_blocking",
         "findings": findings,
         "assessments": result["assessments"],
+        "inference_metrics": inference_metrics,
         "rejected_findings": rejected_findings,
         "rejection_reasons": rejection_reasons,
     }
