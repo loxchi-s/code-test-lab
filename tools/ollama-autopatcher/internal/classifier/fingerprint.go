@@ -8,10 +8,10 @@ import (
 )
 
 var (
-	pythonLine = regexp.MustCompile(`(?i)(line\s+)\d+`)
-	goPosition = regexp.MustCompile(`(\.go):\d+(?::\d+)?`)
-	address    = regexp.MustCompile(`0x[0-9a-fA-F]+`)
-	spaces     = regexp.MustCompile(`\s+`)
+	pythonLine = regexp.MustCompile("(?i)(line\\s+)\\d+")
+	goPosition = regexp.MustCompile("(\\.go):\\d+(?::\\d+)?")
+	address    = regexp.MustCompile("0x[0-9a-fA-F]+")
+	spaces     = regexp.MustCompile("\\s+")
 )
 
 // Fingerprint returns a stable SHA-256 identifier for a normalized error.
