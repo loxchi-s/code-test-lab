@@ -17,6 +17,17 @@ type fixedEstimator struct {
 	name   string
 }
 
+type countingEstimator struct {
+	called bool
+}
+
+func (e *countingEstimator) EstimateTokens(string) (int, error) {
+	e.called = true
+	return 1, nil
+}
+
+func (*countingEstimator) Name() string { return "counting-tokenizer" }
+
 func (e fixedEstimator) EstimateTokens(string) (int, error) {
 	return e.tokens, e.err
 }
@@ -115,6 +126,18 @@ func TestBuildRejectsInvalidContextConfiguration(t *testing.T) {
 		if _, err := Build("prompt", config, fixedEstimator{tokens: 1, name: "test"}); err == nil {
 			t.Fatalf("expected invalid config to be rejected: %+v", config)
 		}
+	}
+}
+
+func TestBuildRejectsPromptBeforeCallingEstimatorWhenByteBoundExceeded(t *testing.T) {
+	config := Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}
+	estimator := &countingEstimator{}
+	_, err := Build(strings.Repeat("x", 2945), config, estimator)
+	if err == nil {
+		t.Fatal("expected conservative preflight byte limit rejection")
+	}
+	if estimator.called {
+		t.Fatal("estimator must not run for input beyond the preflight byte bound")
 	}
 }
 
