@@ -1,9 +1,9 @@
 package candidateworkspace
 
 import (
+	"regexp"
 	"path/filepath"
 	"strings"
-	"regexp"
 )
 
 var sensitiveContentPatterns = []struct {
