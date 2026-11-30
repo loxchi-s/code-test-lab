@@ -331,13 +331,14 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
     assert "docs/ollama-local-architecture-review.md" not in workflow_content
-    assert '"num_ctx": 4096' in script_content
+    assert '"num_ctx": 8192' in script_content
     assert '"num_predict": 1024' in script_content
     assert '"num_thread": 4' in script_content
     assert "MAX_RETRIES = 1" in script_content
     assert '"prompt_eval_count"' in script_content
     assert '"eval_duration"' in script_content
-    assert '"maxItems": 5' in script_content
+    assert '"type": "object"' in script_content
+    assert '"maxItems": 5' not in script_content
     assert '"rationale": {"type": "string", "maxLength": 400}' in script_content
     assert "timeout=600" in script_content
     ci_workflow = SCRIPT.parents[1] / ".github" / "workflows" / "ci.yml"
