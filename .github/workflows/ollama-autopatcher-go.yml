@@ -51,9 +51,9 @@ jobs:
             echo "::error::No Go source files found"
             exit 1
           fi
-          diff="$(gofmt -d "${files[@]}")"
-          if [[ -n "$diff" ]]; then
-            printf '%s\n' "$diff"
+          gofmt -w "${files[@]}"
+          if ! git diff --quiet -- "${files[@]}"; then
+            git diff -- "${files[@]}"
             echo "::error::Go source is not gofmt-clean"
             exit 1
           fi
