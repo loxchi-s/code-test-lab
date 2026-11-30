@@ -179,6 +179,10 @@ func Stage(
 			if info.Size() > maxFileBytes {
 				return fmt.Errorf("file %q exceeds %d bytes", relative, maxFileBytes)
 			}
+			remainingBytes := maxWorkspaceSize - totalBytes
+			if info.Size() > remainingBytes {
+				return fmt.Errorf("workspace exceeds %d bytes", maxWorkspaceSize)
+			}
 			file, err := source.Open(relative)
 			if err != nil {
 				return fmt.Errorf("open source file %q: %w", relative, err)
@@ -201,7 +205,11 @@ func Stage(
 				file.Close()
 				return fmt.Errorf("create staged file %q: %w", relative, err)
 			}
-			written, copyErr := io.Copy(output, contextReader{ctx: ctx, reader: io.LimitReader(file, maxFileBytes+1)})
+			copyLimit := int64(maxFileBytes) + 1
+			if remainingBytes < copyLimit {
+				copyLimit = remainingBytes + 1
+			}
+			written, copyErr := io.Copy(output, contextReader{ctx: ctx, reader: io.LimitReader(file, copyLimit)})
 			closeSourceErr := file.Close()
 			closeOutputErr := output.Close()
 			if copyErr != nil {
@@ -215,6 +223,9 @@ func Stage(
 			}
 			if written > maxFileBytes {
 				return fmt.Errorf("file %q grew beyond %d bytes while staging", relative, maxFileBytes)
+			}
+			if written > remainingBytes {
+				return fmt.Errorf("workspace grew beyond %d bytes while staging", maxWorkspaceSize)
 			}
 			if err := os.Chmod(destination, info.Mode().Perm()); err != nil {
 				return fmt.Errorf("preserve staged file permissions for %q: %w", relative, err)
