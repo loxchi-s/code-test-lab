@@ -67,7 +67,7 @@ func newTestGate(t *testing.T) (*Gate, *fakeInspector, *fakeRenderer, *fakeEstim
 	}}
 	renderer := &fakeRenderer{prompt: "rendered full prompt"}
 	estimator := &fakeEstimator{}
-	generator := &fakeGenerator{response: GenerationResult{Model: "model:latest", Text: "candidate"}}
+	generator := &fakeGenerator{response: GenerationResult{Model: "model:latest", Text: "candidate", PromptTokens: 12, GeneratedTokens: 2}}
 	gate, err := New(inspector, renderer, estimator, generator)
 	if err != nil {
 		t.Fatal(err)
@@ -197,5 +197,41 @@ func TestGenerateRejectsNilContext(t *testing.T) {
 	if err == nil || inspector.calls != 0 || generator.calls != 0 {
 		t.Fatalf("nil context was not rejected: err=%v inspect=%d generate=%d",
 			err, inspector.calls, generator.calls)
+	}
+}
+
+func TestGenerateRejectsMismatchedResponseModel(t *testing.T) {
+	gate, _, _, _, generator := newTestGate(t)
+	generator.response.Model = "other:latest"
+	_, err := gate.Generate(context.Background(), Request{
+		Model: "model:latest", Input: PromptInput{User: "request"},
+		NumPredict: 128, SafetyReserve: 64,
+	})
+	if err == nil {
+		t.Fatal("expected mismatched response model to be rejected")
+	}
+}
+
+func TestGenerateRejectsResponseTokenCountMismatch(t *testing.T) {
+	gate, _, _, _, generator := newTestGate(t)
+	generator.response.PromptTokens++
+	_, err := gate.Generate(context.Background(), Request{
+		Model: "model:latest", Input: PromptInput{User: "request"},
+		NumPredict: 128, SafetyReserve: 64,
+	})
+	if err == nil {
+		t.Fatal("expected prompt token count mismatch to be rejected")
+	}
+}
+
+func TestGenerateRejectsResponseExceedingContext(t *testing.T) {
+	gate, _, _, _, generator := newTestGate(t)
+	generator.response.GeneratedTokens = 4096
+	_, err := gate.Generate(context.Background(), Request{
+		Model: "model:latest", Input: PromptInput{User: "request"},
+		NumPredict: 128, SafetyReserve: 64,
+	})
+	if err == nil {
+		t.Fatal("expected response exceeding context to be rejected")
 	}
 }
