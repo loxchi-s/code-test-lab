@@ -61,7 +61,7 @@ func TestInspectReturnsPinnedModelMetadata(t *testing.T) {
 
 func TestInspectRejectsMissingOrAmbiguousModel(t *testing.T) {
 	for _, tc := range []struct {
-		name string
+		name   string
 		models []localModelTag
 	}{
 		{name: "missing"},
