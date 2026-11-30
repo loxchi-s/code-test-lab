@@ -166,10 +166,3 @@ jobs:
 
       - name: Run static analysis
         run: go vet ./...
- ./internal/securityprofile
-
-      - name: Run unit tests with race detector
-        run: go test -race -count=1 ./...
-
-      - name: Run static analysis
-        run: go vet ./...
