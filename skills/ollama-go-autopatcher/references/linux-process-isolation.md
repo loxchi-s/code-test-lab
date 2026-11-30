@@ -218,6 +218,14 @@ Observed on 2026-11-30 in workflow run [46345560123](https://github.com/loxchi-s
 
 The probe is read-only apart from creating and removing a disposable child cgroup with sudo. It does not enable controllers or modify the host hierarchy. The runner does not provide the required delegated CPU, memory, and pids controls. It also does not establish that `clone3(CLONE_INTO_CGROUP)` is permitted, that a pidfd is returned, or that the full Bubblewrap/seccomp profile works. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
 
+## Architecture-aware seccomp policy compiler
+
+The pure Go package `internal/securityprofile` now compiles a deterministic seccomp-BPF instruction stream for the explicitly supported `amd64` and `arm64` architectures. It first loads and checks `seccomp_data.arch`; a mismatched audit architecture returns `SECCOMP_RET_KILL_PROCESS`. It then denies a reviewed, fixed set of syscall numbers with `SECCOMP_RET_ERRNO | EPERM`, and allows other syscalls. Unsupported architectures fail closed at compile time.
+
+The compiler emits the raw eight-byte `struct sock_filter` instruction records expected by Bubblewrap `--seccomp FD`; it does not prepend a length header. This byte layout is based on the pinned Bubblewrap v0.11.1 implementation, which treats the input length as a multiple of eight and derives `sock_fprog.len` from that length. The filter is sorted deterministically and contains no caller-supplied syscall IDs or BPF instructions.
+
+This is a denylist defense-in-depth profile, not a syscall allowlist and not a standalone sandbox. It does not prove that every dangerous syscall or kernel attack surface is covered. The profile is not yet attached to a Bubblewrap process, and no runtime test has demonstrated that the kernel accepts or enforces it. The launcher must pass the compiled bytes through a dedicated inherited descriptor, preserve descriptor lifetime until Bubblewrap consumes it, and verify the active filter in a controlled integration test. Do not interpret successful compilation or unit tests as runtime seccomp enforcement.
+
 ## Current gaps
 
 - Candidate staging excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
