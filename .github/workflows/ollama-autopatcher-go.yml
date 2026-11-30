@@ -31,6 +31,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Go 1.24
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35 # v7.0.0
+        with:
+          go-version: "1.24.x"
+          cache: false
+
       - name: Verify Go toolchain
         run: |
           go version
