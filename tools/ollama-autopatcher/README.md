@@ -28,7 +28,7 @@ A non-empty `gofmt -d` result means formatting is not clean. The workflow can be
 
 ## CI evidence
 
-The Go core, strict patch validator, prompt budgeter, and loopback Ollama adapter passed GitHub Actions run [#54](https://github.com/loxchi-s/code-test-lab/actions/runs/46329402145) on commit `8759161a29dc623b88618187d1e97fdfb5731a4b`. The run completed `gofmt` validation, race-enabled unit tests for all six packages, and `go vet ./...`. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is now sealed against accidental field mutation, and the client rejects unverified result literals.
+The latest implementation run [46332695300](https://github.com/loxchi-s/code-test-lab/actions/runs/46332695300) passed on commit `225cae92753e08325c16266968ec60c2c6e34e7a`. It completed Go formatting validation, race-enabled unit tests across all packages (including `patchflow`), and `go vet ./...`. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is sealed against accidental field mutation, and the client rejects unverified result literals.
 
 ## Explicitly not implemented
 
