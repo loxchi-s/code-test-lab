@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -17,7 +18,7 @@ const MaxTokenizerAssetBytes = 16 << 20
 var (
 	modelTagPattern  = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,200}$`)
 	sha256Pattern    = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
-	revisionPattern = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
+	revisionPattern  = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
 )
 
 // Identity binds a tokenizer asset to the exact Ollama model and prompt template.
@@ -43,7 +44,7 @@ type Estimator struct {
 // the digest of the exact Ollama model and its effective prompt template.
 // Unsupported tokenizer pipelines are rejected by hftokenizer.New.
 func Load(reader io.Reader, identity Identity) (*Estimator, error) {
-	if reader == nil {
+	if isNilReader(reader) {
 		return nil, fmt.Errorf("tokenizer asset reader is nil")
 	}
 	if err := validateIdentity(identity); err != nil {
@@ -152,4 +153,14 @@ func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error 
 
 func normalizeDigest(value string) string {
 	return strings.TrimPrefix(strings.ToLower(value), "sha256:")
+}
+
+func isNilReader(reader io.Reader) bool {
+	value := reflect.ValueOf(reader)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
 }
