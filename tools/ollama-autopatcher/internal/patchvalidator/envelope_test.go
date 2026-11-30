@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestParseEnvelopePreservesExactPayload(t *testing.T) {
+func TestParseEnvelopePreservesExactPayloadBytes(t *testing.T) {
 	input := "<old>\nfunc old() {\n\treturn nil\n}\n</old>\n<new>\nfunc new() {\n\treturn err\n}\n</new>\n"
 	got, err := ParseEnvelope(input)
 	if err != nil {
@@ -18,8 +18,8 @@ func TestParseEnvelopePreservesExactPayload(t *testing.T) {
 	}
 }
 
-func TestParseEnvelopeAcceptsNoFinalNewline(t *testing.T) {
-	got, err := ParseEnvelope("<old>\nold code\n</old>\n<new>\nnew code\n</new>")
+func TestParseEnvelopePreservesPayloadWithoutTrailingNewline(t *testing.T) {
+	got, err := ParseEnvelope("<old>\nold code</old>\n<new>\nnew code</new>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,15 +30,15 @@ func TestParseEnvelopeAcceptsNoFinalNewline(t *testing.T) {
 
 func TestParseEnvelopeRejectsInvalidContracts(t *testing.T) {
 	cases := map[string]string{
-		"markdown":      "fence\n<old>\na\n</old>\n<new>\nb\n</new>\nfence",
-		"prefix":        "explanation\n<old>\na\n</old>\n<new>\nb\n</new>",
-		"duplicate old": "<old>\na\n<old>\nx\n</old>\n<new>\nb\n</new>",
-		"duplicate new": "<old>\na\n</old>\n<new>\nb\n<new>\nx\n</new>",
-		"wrong order":   "<old>\na\n<new>\nb\n</new>\n</old>",
-		"trailing text": "<old>\na\n</old>\n<new>\nb\n</new>\nextra",
-		"empty old":     "<old>\n</old>\n<new>\nb\n</new>",
-		"empty new":     "<old>\na\n</old>\n<new>\n</new>",
-		"no-op":         "<old>\nsame\n</old>\n<new>\nsame\n</new>",
+		"markdown":      "fence\n<old>\na</old>\n<new>\nb</new>\nfence",
+		"prefix":        "explanation\n<old>\na</old>\n<new>\nb</new>",
+		"duplicate old": "<old>\na<old>x</old>\n<new>\nb</new>",
+		"duplicate new": "<old>\na</old>\n<new>\nb<new>x</new>",
+		"wrong order":   "<old>\na\n<new>\nb</new>\n</old>",
+		"trailing text": "<old>\na</old>\n<new>\nb</new>\nextra",
+		"empty old":     "<old>\n</old>\n<new>\nb</new>",
+		"empty new":     "<old>\na</old>\n<new>\n</new>",
+		"no-op":         "<old>\nsame</old>\n<new>\nsame</new>",
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestParseEnvelopeRejectsInvalidContracts(t *testing.T) {
 }
 
 func TestParseEnvelopeRejectsOversizedResponse(t *testing.T) {
-	input := "<old>\n" + strings.Repeat("x", maxEnvelopeBytes) + "\n</old>\n<new>\ny\n</new>"
+	input := "<old>\n" + strings.Repeat("x", maxEnvelopeBytes) + "</old>\n<new>\ny</new>"
 	if _, err := ParseEnvelope(input); err == nil {
 		t.Fatal("expected oversized envelope to be rejected")
 	}
