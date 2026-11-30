@@ -103,7 +103,6 @@ func TestRuntimeGenerateRejectsNilOrClosedRuntime(t *testing.T) {
 	}
 }
 
-
 type blockingRenderer struct {
 	entered chan struct{}
 	release chan struct{}
@@ -132,7 +131,7 @@ type lifecycleEstimator struct{}
 
 func (lifecycleEstimator) ValidateModel(string, string, string) error { return nil }
 func (lifecycleEstimator) EstimateTokens(string) (int, error)         { return 1, nil }
-func (lifecycleEstimator) Name() string                                { return "lifecycle-test" }
+func (lifecycleEstimator) Name() string                               { return "lifecycle-test" }
 
 type lifecycleGenerator struct{}
 
