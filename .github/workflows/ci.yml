@@ -407,7 +407,7 @@ jobs:
             scripts/ollama_review.py \
             scripts/render_ollama_review.py \
             .github/workflows/ollama-local-review.yml \
-            .github/workflows/ci.yml Dockerfile docs/ollama-local-architecture-review.md \
+            .github/workflows/ci.yml Dockerfile \
             > "$RUNNER_TEMP/review.diff"
           bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
           if (( bytes == 0 || bytes > 49152 )); then
@@ -415,7 +415,7 @@ jobs:
             exit 2
           fi
           echo "Excluded tests/** from model input because security tests intentionally contain synthetic secret fixtures; repository secret scanning and test CI still cover those files."
-          echo "Runtime review input is limited to reviewer source, workflows, Dockerfile, and architecture docs."
+          echo "Runtime review input is limited to reviewer source, workflows, and Dockerfile; documentation is reviewed separately."
           echo "Runtime review input: $bytes bytes"
 
       - name: Execute Ollama inference and validate evidence JSON
