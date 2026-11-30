@@ -20,25 +20,31 @@ var (
 // BlockedProcess represents a trusted launcher that cannot execute the sandbox
 // command until Release succeeds. PID must be the host PID written to cgroup.procs.
 //
+// VerifyAlive must check the identity-pinned process, not merely re-resolve the
+// numeric PID. A Linux adapter must acquire and retain a pidfd from process start
+// until Release or Abort, preventing PID reuse during cgroup attachment.
+//
 // Abort must synchronously terminate and reap the launcher, be safe after a
 // partially successful Release, and use its own bounded cleanup deadline rather
 // than relying on the possibly-cancelled request context.
 type BlockedProcess interface {
 	PID() int
+	VerifyAlive() error
 	Release() error
 	Abort() error
 }
 
 // Launcher must start only the trusted sandbox launcher in a blocked state.
-// It must not execute the requested command before the returned gate is released.
+// It must pin process identity before returning and must not execute the
+// requested command before the returned gate is released.
 type Launcher interface {
 	StartBlocked(ctx context.Context) (BlockedProcess, error)
 }
 
-// Start creates the blocked launcher, attaches it to the resource group,
-// independently verifies membership, and only then releases the gate.
-// Any failure after launch aborts and reaps the launcher. It never falls back
-// to an unblocked launch.
+// Start creates the blocked launcher, verifies its pinned identity, attaches it
+// to the resource group, independently verifies membership and process identity,
+// and only then releases the gate. Any failure after launch aborts and reaps the
+// launcher. It never falls back to an unblocked launch.
 func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) (BlockedProcess, error) {
 	if ctx == nil || isNil(launcher) || isNil(group) {
 		return nil, ErrInvalidDependency
@@ -72,6 +78,9 @@ func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) 
 	if pid <= 0 {
 		return fail(fmt.Errorf("%w: host PID must be positive", ErrInvalidProcess))
 	}
+	if err := process.VerifyAlive(); err != nil {
+		return fail(fmt.Errorf("verify pinned launcher identity before attach: %w", err))
+	}
 	if err := group.Attach(pid); err != nil {
 		return fail(fmt.Errorf("attach blocked launcher to resource group: %w", err))
 	}
@@ -85,6 +94,9 @@ func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) 
 	}
 	if !contained {
 		return fail(fmt.Errorf("%w: PID %d", ErrMembership, pid))
+	}
+	if err := process.VerifyAlive(); err != nil {
+		return fail(fmt.Errorf("verify pinned launcher identity after attach: %w", err))
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)

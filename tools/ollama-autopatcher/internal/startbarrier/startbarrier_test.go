@@ -10,15 +10,26 @@ import (
 )
 
 type fakeProcess struct {
-	pid        int
-	releaseErr error
-	abortErr   error
-	released   bool
-	aborted    bool
-	events     *[]string
+	pid         int
+	aliveErr    error
+	aliveErrAt  int
+	releaseErr  error
+	abortErr    error
+	released    bool
+	aborted     bool
+	events      *[]string
+	aliveChecks int
 }
 
 func (p *fakeProcess) PID() int { return p.pid }
+func (p *fakeProcess) VerifyAlive() error {
+	*p.events = append(*p.events, "verify-alive")
+	p.aliveChecks++
+	if p.aliveErrAt == 0 || p.aliveChecks == p.aliveErrAt {
+		return p.aliveErr
+	}
+	return nil
+}
 func (p *fakeProcess) Release() error {
 	*p.events = append(*p.events, "release")
 	p.released = true
@@ -78,7 +89,7 @@ func TestStartAttachesAndVerifiesBeforeRelease(t *testing.T) {
 	if got != process || !process.released || process.aborted {
 		t.Fatalf("unexpected process state: got=%v released=%v aborted=%v", got, process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "attach", "contains", "release"}
+	want := []string{"start-blocked", "verify-alive", "attach", "contains", "verify-alive", "release"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
@@ -94,7 +105,7 @@ func TestStartDoesNotReleaseWhenMembershipIsFalse(t *testing.T) {
 	if process.released || !process.aborted {
 		t.Fatalf("released=%v aborted=%v; want false/true", process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "attach", "contains", "abort"}
+	want := []string{"start-blocked", "verify-alive", "attach", "contains", "abort"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
@@ -108,7 +119,7 @@ func TestStartAbortsWhenAttachFails(t *testing.T) {
 	if !errors.Is(err, attachErr) || process.released || !process.aborted {
 		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "attach", "abort"}
+	want := []string{"start-blocked", "verify-alive", "attach", "abort"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
@@ -124,6 +135,36 @@ func TestStartAbortsWhenMembershipCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestStartAbortsWhenIdentityIsLostBeforeAttach(t *testing.T) {
+	process, group, events := setup()
+	identityErr := errors.New("pidfd reports process exited")
+	process.aliveErr = identityErr
+	process.aliveErrAt = 1
+	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, identityErr) || process.released || !process.aborted {
+		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
+	}
+	want := []string{"start-blocked", "verify-alive", "abort"}
+	if !reflect.DeepEqual(*events, want) {
+		t.Fatalf("events = %v, want %v", *events, want)
+	}
+}
+
+func TestStartAbortsWhenIdentityIsLostAfterAttach(t *testing.T) {
+	process, group, events := setup()
+	identityErr := errors.New("pidfd reports process exited")
+	process.aliveErr = identityErr
+	process.aliveErrAt = 2
+	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, identityErr) || process.released || !process.aborted {
+		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
+	}
+	want := []string{"start-blocked", "verify-alive", "attach", "contains", "verify-alive", "abort"}
+	if !reflect.DeepEqual(*events, want) {
+		t.Fatalf("events = %v, want %v", *events, want)
+	}
+}
+
 func TestStartAbortsWhenContextCancelledAfterAttach(t *testing.T) {
 	process, group, events := setup()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -132,7 +173,7 @@ func TestStartAbortsWhenContextCancelledAfterAttach(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || process.released || !process.aborted {
 		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "attach", "abort"}
+	want := []string{"start-blocked", "verify-alive", "attach", "abort"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
