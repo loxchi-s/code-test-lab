@@ -126,6 +126,7 @@ func ExtractWindow(rootPath, diagnostic string, radius int) (Window, error) {
 	lines := strings.Split(sourceText, "\n")
 	if strings.HasSuffix(sourceText, "\n") {
 		lines = lines[:len(lines)-1]
+		lines[len(lines)-1] = strings.TrimSuffix(lines[len(lines)-1], "\r")
 	}
 	if location.Line > len(lines) {
 		return Window{}, fmt.Errorf("source line %d exceeds file length %d", location.Line, len(lines))
