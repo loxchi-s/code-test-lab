@@ -43,7 +43,7 @@ jobs:
           go version
           go env GOVERSION
 
-      - name: Report Linux isolation capabilities (read-only)
+      - name: Report Linux isolation capabilities (bounded probe)
         shell: bash
         run: |
           set +e
