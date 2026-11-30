@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -144,13 +145,13 @@ func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 }
 
 func TestGenerateRejectsRedirectAndDoesNotFollowIt(t *testing.T) {
-	redirected := false
+	var redirected atomic.Bool
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		redirected = true
+		redirected.Store(true)
 	}))
 	defer target.Close()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Redirect(w, nil, target.URL, http.StatusFound)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
 	}))
 	defer server.Close()
 	client, err := NewClient(server.URL, 5*time.Second)
@@ -161,7 +162,7 @@ func TestGenerateRejectsRedirectAndDoesNotFollowIt(t *testing.T) {
 	if _, err := client.Generate(context.Background(), "model:latest", validPrompt()); err == nil {
 		t.Fatal("expected redirect response to be rejected")
 	}
-	if redirected {
+	if redirected.Load() {
 		t.Fatal("client followed a redirect to another endpoint")
 	}
 }
