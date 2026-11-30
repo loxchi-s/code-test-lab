@@ -1,6 +1,6 @@
 package patchvalidator
 
-import "testing"
+import (\n\t"strings"\n\t"testing"\n)
 
 func TestParseEnvelopePreservesExactPayload(t *testing.T) {
 	input := "<old>\nfunc old() {\n\treturn nil\n}\n</old>\n<new>\nfunc new() {\n\treturn err\n}\n</new>\n"
@@ -43,5 +43,19 @@ func TestParseEnvelopeRejectsInvalidContracts(t *testing.T) {
 				t.Fatal("expected invalid envelope to be rejected")
 			}
 		})
+	}
+}
+
+func TestParseEnvelopeRejectsOversizedResponse(t *testing.T) {
+	input := "<old>\\n" + strings.Repeat("x", maxEnvelopeBytes) + "\\n</old>\\n<new>\\ny\\n</new>"
+	if _, err := ParseEnvelope(input); err == nil {
+		t.Fatal("expected oversized envelope to be rejected")
+	}
+}
+
+func TestParseEnvelopeRejectsInvalidUTF8(t *testing.T) {
+	input := string([]byte{'<', 'o', 'l', 'd', '>', '\\n', 0xff})
+	if _, err := ParseEnvelope(input); err == nil {
+		t.Fatal("expected invalid UTF-8 to be rejected")
 	}
 }
