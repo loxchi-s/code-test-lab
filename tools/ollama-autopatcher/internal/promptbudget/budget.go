@@ -1,6 +1,8 @@
 package promptbudget
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -30,7 +32,7 @@ type Config struct {
 
 // Result carries the unchanged prompt and its preflight budget evidence.
 type Result struct {
-	verified             bool
+	seal                 [32]byte
 	Prompt               string
 	EstimatedInputTokens int
 	MaxInputTokens       int
@@ -43,7 +45,23 @@ type Result struct {
 // Verified reports whether Build produced this result after a successful estimate.
 // It is provenance evidence, not a substitute for trusting the estimator implementation.
 func (r Result) Verified() bool {
-	return r.verified
+	return r.seal != ([32]byte{}) && r.seal == resultSeal(r)
+}
+
+func resultSeal(r Result) [32]byte {
+	payload, _ := json.Marshal(struct {
+		Prompt string
+		EstimatedInputTokens int
+		MaxInputTokens int
+		NumCtx int
+		NumPredict int
+		SafetyReserve int
+		Estimator string
+	}{
+		r.Prompt, r.EstimatedInputTokens, r.MaxInputTokens, r.NumCtx,
+		r.NumPredict, r.SafetyReserve, r.Estimator,
+	})
+	return sha256.Sum256(payload)
 }
 
 // Build rejects prompts that cannot be safely budgeted. It never truncates,
@@ -89,7 +107,7 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 			estimated, maxInput,
 		)
 	}
-	return Result{
+	result := Result{
 		Prompt:               prompt,
 		EstimatedInputTokens: estimated,
 		MaxInputTokens:       maxInput,
@@ -97,6 +115,7 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 		NumPredict:           config.NumPredict,
 		SafetyReserve:        config.SafetyReserve,
 		Estimator:            estimatorName,
-		verified:             true,
-	}, nil
+	}
+	result.seal = resultSeal(result)
+	return result, nil
 }
