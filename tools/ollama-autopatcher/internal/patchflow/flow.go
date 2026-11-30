@@ -11,6 +11,8 @@ import (
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/patchvalidator"
 )
 
+const maxSourceBytes = 8 << 20
+
 // SourceReader is the filesystem port required by the patch orchestration layer.
 type SourceReader interface {
 	ReadSource(workspaceRoot, relativePath string) ([]byte, error)
@@ -49,6 +51,10 @@ func BuildCandidate(
 	if err != nil {
 		return patchvalidator.Candidate{}, fmt.Errorf("read source snapshot: %w", err)
 	}
+	if len(source) == 0 || len(source) > maxSourceBytes {
+		return patchvalidator.Candidate{}, fmt.Errorf("source size must be between 1 and %d bytes", maxSourceBytes)
+	}
+	source = bytes.Clone(source)
 	actualHash := sha256.Sum256(source)
 	if !bytes.Equal(actualHash[:], expectedHash) {
 		return patchvalidator.Candidate{}, fmt.Errorf("source snapshot is stale")
