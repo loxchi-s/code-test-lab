@@ -59,28 +59,12 @@ func runSeccompKernelHelper(t *testing.T) {
 	if errno != syscall.ENOSYS {
 		t.Fatalf("clone3 syscall errno = %v; expected ENOSYS", errno)
 	}
-	// Use an intentionally invalid child stack. If the namespace-flag rule is\n\t// not applied, kernel validation should reject the syscall with EFAULT\n\t// instead of creating a child. EPERM is the filter-specific evidence.\n\tconst cloneNewUser = uintptr(0x10000000)\n\t_, _, errno = syscall.RawSyscall6(cloneNR, cloneNewUser|uintptr(syscall.SIGCHLD), 1, 0, 0, 0, 0)\n\tif errno != syscall.EPERM {\n\t\tt.Fatalf("clone(CLONE_NEWUSER, invalid stack) errno = %v; expected seccomp EPERM", errno)\n\t}\n\tfmt.Println("SECCOMP_KERNEL_OK")
-}
+	// Use an intentionally invalid child stack. If the namespace-flag rule is
+	// not applied, kernel validation should reject the syscall with EFAULT
+	// instead of creating a child. EPERM is the filter-specific evidence.
+	const cloneNewUser = uintptr(0x10000000)
+	_, _, errno = syscall.RawSyscall6(cloneNR, cloneNewUser|uintptr(syscall.SIGCHLD), 1, 0, 0, 0, 0)
+	if errno != syscall.EPERM {
+		t.Fatalf("clone(CLONE_NEWUSER, invalid stack) errno = %v; expected seccomp EPERM", errno)
+	}
 
-func installKernelFilter(program []byte) error {
-	if len(program) == 0 || len(program)%8 != 0 || len(program)/8 > 65535 {
-		return ErrInvalidProgram
-	}
-	type sockFprog struct {
-		length uint16
-		filter uintptr
-	}
-	fprog := sockFprog{length: uint16(len(program) / 8), filter: uintptr(unsafe.Pointer(&program[0]))}
-	_, _, errno := syscall.Syscall(syscall.SYS_PRCTL, 38, 1, 0)
-	if errno != 0 {
-		runtime.KeepAlive(program)
-		return errno
-	}
-	_, _, errno = syscall.Syscall(syscall.SYS_PRCTL, 22, 2, uintptr(unsafe.Pointer(&fprog)))
-	runtime.KeepAlive(program)
-	runtime.KeepAlive(fprog)
-	if errno != 0 {
-		return errno
-	}
-	return nil
-}
