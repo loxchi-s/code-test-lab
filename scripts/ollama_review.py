@@ -64,18 +64,23 @@ JSON_SCHEMA: dict[str, Any] = {
             },
         },
         "assessments": {
-            "type": "array",
-            "minItems": 5,
-            "maxItems": 5,
-            "items": {
-                "type": "object",
-                "required": ["category", "status", "summary"],
-                "additionalProperties": False,
-                "properties": {
-                    "category": {"type": "string", "enum": sorted(CATEGORIES)},
-                    "status": {"type": "string", "enum": ["candidate_reported", "no_candidate"]},
-                    "summary": {"type": "string", "maxLength": 300},
-                },
+            "type": "object",
+            "required": sorted(CATEGORIES),
+            "additionalProperties": False,
+            "properties": {
+                category: {
+                    "type": "object",
+                    "required": ["status", "summary"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "status": {
+                            "type": "string",
+                            "enum": ["candidate_reported", "no_candidate"],
+                        },
+                        "summary": {"type": "string", "maxLength": 300},
+                    },
+                }
+                for category in sorted(CATEGORIES)
             },
         },
     },
