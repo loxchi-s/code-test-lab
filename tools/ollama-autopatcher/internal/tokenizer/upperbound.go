@@ -3,49 +3,76 @@ package tokenizer
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
+
+	hftokenizer "github.com/surya-mp/go-tokenizer"
 )
 
-const (
-	maxPromptBytes = 2 << 20
-	maxReserve     = 1 << 16
-)
+const maxReserve = 1 << 16
 
-// Qwen25ByteUpperBound is a conservative byte-level BPE upper bound, not an
-// exact token count. The reserve accounts for the Ollama model template and
-// special tokens that are not present in the caller's prompt string.
-type Qwen25ByteUpperBound struct {
+type Encoder interface {
+	Encode(text string) ([]int, error)
+}
+
+// Qwen25Tokenizer provides model-aligned token counts from a local Hugging Face
+// tokenizer.json. It never downloads model assets or falls back to heuristics.
+type Qwen25Tokenizer struct {
 	model          string
+	encoder        Encoder
 	templateTokens int
 }
 
-func NewQwen25ByteUpperBound(model string, templateTokens int) (*Qwen25ByteUpperBound, error) {
+func LoadQwen25Tokenizer(model, tokenizerJSON string, templateTokens int) (*Qwen25Tokenizer, error) {
 	normalized := strings.ToLower(strings.TrimSpace(model))
 	if !strings.HasPrefix(normalized, "qwen2.5-coder:") {
-		return nil, fmt.Errorf("conservative byte upper bound is only enabled for qwen2.5-coder models")
+		return nil, fmt.Errorf("tokenizer asset is restricted to qwen2.5-coder models")
+	}
+	if strings.TrimSpace(tokenizerJSON) == "" {
+		return nil, fmt.Errorf("tokenizer.json path is required")
 	}
 	if templateTokens < 1 || templateTokens > maxReserve {
 		return nil, fmt.Errorf("template token reserve must be between 1 and %d", maxReserve)
 	}
-	return &Qwen25ByteUpperBound{model: normalized, templateTokens: templateTokens}, nil
+	encoder, err := hftokenizer.LoadByteLevelTokenizer(tokenizerJSON)
+	if err != nil {
+		return nil, fmt.Errorf("load Qwen2.5 ByteLevel tokenizer: %w", err)
+	}
+	return NewQwen25TokenizerWithEncoder(normalized, encoder, templateTokens)
 }
 
-func (e *Qwen25ByteUpperBound) Name() string {
+func NewQwen25TokenizerWithEncoder(model string, encoder Encoder, templateTokens int) (*Qwen25Tokenizer, error) {
+	normalized := strings.ToLower(strings.TrimSpace(model))
+	if !strings.HasPrefix(normalized, "qwen2.5-coder:") {
+		return nil, fmt.Errorf("tokenizer asset is restricted to qwen2.5-coder models")
+	}
+	if encoder == nil {
+		return nil, fmt.Errorf("tokenizer encoder is required")
+	}
+	if templateTokens < 1 || templateTokens > maxReserve {
+		return nil, fmt.Errorf("template token reserve must be between 1 and %d", maxReserve)
+	}
+	return &Qwen25Tokenizer{model: normalized, encoder: encoder, templateTokens: templateTokens}, nil
+}
+
+func (e *Qwen25Tokenizer) Name() string {
 	if e == nil {
 		return ""
 	}
-	return "qwen2.5-byte-upper-bound+" + e.model
+	return "qwen2.5-huggingface-bytelevel+" + e.model
 }
 
-// EstimateTokens returns prompt UTF-8 bytes plus a mandatory template reserve.
-// For byte-level BPE, merges can only reduce the number of tokens relative to
-// bytes. The separate reserve bounds hidden template/special-token overhead.
-func (e *Qwen25ByteUpperBound) EstimateTokens(prompt string) (int, error) {
-	if e == nil {
-		return 0, fmt.Errorf("token estimator is not initialized")
+func (e *Qwen25Tokenizer) EstimateTokens(prompt string) (int, error) {
+	if e == nil || e.encoder == nil {
+		return 0, fmt.Errorf("tokenizer is not initialized")
 	}
-	if len(prompt) == 0 || len(prompt) > maxPromptBytes || !utf8.ValidString(prompt) {
-		return 0, fmt.Errorf("prompt must be valid UTF-8 and between 1 and %d bytes", maxPromptBytes)
+	if strings.TrimSpace(prompt) == "" {
+		return 0, fmt.Errorf("prompt must not be empty")
 	}
-	return len(prompt) + e.templateTokens, nil
+	ids, err := e.encoder.Encode(prompt)
+	if err != nil {
+		return 0, fmt.Errorf("encode prompt with Qwen2.5 tokenizer: %w", err)
+	}
+	if len(ids) < 1 {
+		return 0, fmt.Errorf("tokenizer returned an empty token sequence")
+	}
+	return len(ids) + e.templateTokens, nil
 }

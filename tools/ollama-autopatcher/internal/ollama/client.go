@@ -202,6 +202,9 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 	if envelope.PromptEvalCount < 1 || envelope.EvalCount < 1 {
 		return Response{}, fmt.Errorf("Ollama response has invalid token usage")
 	}
+	if envelope.PromptEvalCount > prompt.EstimatedInputTokens {
+		return Response{}, fmt.Errorf("Ollama prompt usage exceeded the preflight token estimate")
+	}
 	if envelope.PromptEvalCount > prompt.MaxInputTokens {
 		return Response{}, fmt.Errorf("Ollama prompt usage exceeded the preflight input budget")
 	}

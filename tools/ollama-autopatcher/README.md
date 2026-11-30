@@ -1,10 +1,22 @@
 # Ollama Auto-Patcher Go Core
 
-Standalone Go module for deterministic, CPU-side CI triage and a safe local Ollama model smoke test.
+Standalone Go module for deterministic CI triage and a safe local Ollama model smoke test.
 
-## Model smoke test
+## Prepare the local tokenizer
 
-The CLI performs exactly one inference against a loopback Ollama endpoint. It does not retry, write source files, execute model output, create branches, or publish changes.
+Ollama's stable public API documentation does not document a model-tokenization endpoint. The Go harness therefore loads the exact Qwen2.5 tokenizer from a local Hugging Face `tokenizer.json`; it does not approximate token counts and does not download assets at runtime.
+
+Download the tokenizer asset for the same Qwen2.5-Coder model family:
+
+```sh
+mkdir -p .model-assets/qwen2.5-coder-1.5b
+curl --fail --location --output .model-assets/qwen2.5-coder-1.5b/tokenizer.json \
+  https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
+```
+
+The upstream tokenizer asset is about 7 MB. Keep model assets outside Git; `.model-assets/` should be ignored. The loader rejects unsupported tokenizer compositions rather than silently using a fallback.
+
+## Run one model inference
 
 Start Ollama and ensure the model is already available locally:
 
@@ -13,15 +25,16 @@ ollama serve
 ollama list
 ```
 
-From this directory, provide a prompt through standard input:
+From this directory, provide the prompt through standard input:
 
 ```sh
-cat prompt.txt | go run ./cmd/model-smoke
+cat prompt.txt | go run ./cmd/model-smoke \
+  -model qwen2.5-coder:1.5b \
+  -tokenizer-json .model-assets/qwen2.5-coder-1.5b/tokenizer.json
 ```
 
 Defaults match the current Qwen2.5-Coder test profile:
 
-- model: `qwen2.5-coder:1.5b`
 - context: 16,384
 - output cap: 768
 - temperature: 0.1
@@ -30,25 +43,18 @@ Defaults match the current Qwen2.5-Coder test profile:
 - repeat_penalty: 1.1
 - repeat_last_n: 64
 - num_thread: 4
+- hidden template reserve: 1,024 tokens
+- safety reserve: 256 tokens
 - one request, zero retries
 - 10-minute timeout
 
-Override settings with CLI flags, for example:
+Change values with explicit CLI flags. The prompt budget is the exact tokenizer count plus the hidden-template reserve and is capped at the lower of 90% of context or context minus output and safety reserves. No prompt truncation or context dropping occurs.
 
-```sh
-cat prompt.txt | go run ./cmd/model-smoke \
-  -model qwen2.5-coder:1.5b \
-  -num-ctx 16384 -num-predict 768 \
-  -template-reserve 1024 -timeout 10m
-```
+## Evidence report
 
-The report includes preflight upper-bound tokens, Ollama-reported prompt/output tokens, server phase durations, wall duration, and throughput. Preserve the complete JSON report for each test run.
+The CLI prints one JSON report containing the tokenizer identity, estimated input tokens, Ollama-reported prompt/output tokens, context limits, attempt/retry counts, wall duration, server total/load/prompt-evaluation/generation durations, throughput, finish reason, and model output. Ollama durations are reported in nanoseconds by the API and converted to milliseconds in the report.
 
-## Token preflight contract
-
-The tokenizer adapter is deliberately scoped to Qwen2.5-Coder's byte-level BPE family. It uses UTF-8 byte length as a conservative upper bound and adds an explicit hidden-template reserve (default 1,024 tokens). This is not an exact tokenizer count. The budget fails closed if the model family, prompt, reserve, or context does not validate. The Ollama-reported `prompt_eval_count` is retained as runtime evidence and must not exceed the preflight budget.
-
-Do not lower the template reserve without a measured validation against the installed model's actual prompt template. For a different model family, implement and independently validate a compatible estimator before enabling inference.
+Preserve the complete JSON output for every test. The server's `prompt_eval_count` must not exceed the preflight budget. Inference is a single call; a failure is returned to the caller and never retried.
 
 ## Existing core packages
 
@@ -58,7 +64,7 @@ Do not lower the template reserve without a measured validation against the inst
 - `internal/patchvalidator`: strict patch envelope and in-memory candidate validation.
 - `internal/promptbudget`: fail-closed 90% context budget.
 - `internal/ollama`: loopback-only, bounded Ollama adapter with one request and no retry.
-- `internal/tokenizer`: Qwen2.5-Coder byte-level BPE upper-bound estimator.
+- `internal/tokenizer`: exact Qwen2.5 ByteLevel BPE tokenization from a local tokenizer asset.
 
 ## Verification
 
@@ -66,9 +72,10 @@ Do not lower the template reserve without a measured validation against the inst
 go test -race -count=1 ./...
 go vet ./...
 gofmt -d .
+go build ./cmd/model-smoke
 ```
 
-The model smoke test requires a running local Ollama service and a pre-pulled model. Unit tests do not require Ollama or network access.
+Unit tests do not require Ollama or network access. The model smoke test requires a running local Ollama service, a pre-pulled model, and the local tokenizer asset.
 
 ## Safety boundary
 

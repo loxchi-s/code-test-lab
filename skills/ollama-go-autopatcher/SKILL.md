@@ -5,8 +5,8 @@ description: >
   candidate patches from a local Ollama model, and validate patches with
   deterministic CPU-side checks. Use when building or reviewing an automated
   Go/Python repair workflow. Never apply or publish an unverified patch.
-compatibility: Go 1.27+, Python 3.12+, Ollama local HTTP API. GitHub CLI is
-  optional and must be available only when fetching Actions logs.
+compatibility: Go 1.27+, Python 3.12+, Ollama local HTTP API, and a local
+  Qwen2.5-Coder tokenizer.json asset. GitHub CLI is optional.
 metadata:
   category: software-engineering
   risk: code-modification
@@ -23,32 +23,32 @@ run commands, access credentials, or publish a branch.
 
 ## Repository implementation status
 
-The initial Go core lives in `tools/ollama-autopatcher/` as a standalone
-standard-library-only module. Current packages cover bounded log cleanup,
-coarse deterministic error classification/fingerprinting, Go/Python
-source-location parsing with workspace containment checks, strict `<old>/<new>`
-envelope parsing, in-memory unique-match candidate generation with SHA-256
-hashes, stale-snapshot validation, a fail-closed prompt budget package, and a
-loopback-only Ollama `/api/generate` adapter with bounded I/O and token-usage
-checks. The prompt budget package requires a conservative model-compatible
-token estimator; no production tokenizer adapter is implemented yet, so
-inference must remain disabled. Unit tests are included beside each package,
-and a dedicated GitHub
-Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
+The Go core lives in `tools/ollama-autopatcher/`. It includes bounded log cleanup,
+deterministic error classification/fingerprinting, Go/Python source-location
+parsing with workspace containment checks, strict `<old>/<new>` envelope
+parsing, in-memory candidate generation with SHA-256 validation, a fail-closed
+90% prompt budget, a loopback-only Ollama adapter, and a Qwen2.5-Coder
+ByteLevel-BPE tokenizer adapter that loads a local Hugging Face `tokenizer.json`.
+The `cmd/model-smoke` CLI performs exactly one inference, uses the configured
+sampling values, refuses to truncate the prompt, and emits token counts,
+server timing metrics, throughput, and explicit attempts/retry counts. The
+model smoke path does not execute or apply model output. Unit tests are included
+beside each package, and GitHub Actions validates formatting, race-enabled
+unit tests, `go vet`, dependency integrity, and CLI compilation.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, filesystem-level
-source re-read/revalidation, staged file writes, isolated verification,
-evidence persistence, and publication adapters remain unimplemented. The core
-already detects stale in-memory source snapshots by SHA-256; the missing part is
-a safe adapter that re-reads the workspace before staging. The current validator never
-writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
-prompt-budget constructor is supplied; the result is sealed against accidental
-field mutation. This provenance seal does not make an untrusted estimator
-reliable. No production tokenizer is included, so the caller must not enable
-inference. Do not assume `/api/tokenize` exists in a stable Ollama release: the
-upstream endpoint proposal remains open at the time this skill was reviewed. Do
-not describe the current core as end-to-end or verified until the workflow
-results are available.
+The model smoke harness is a controlled inference test path, not a complete
+auto-patcher or an OS security sandbox for running generated code. GitHub log
+acquisition, filesystem-level source re-read/revalidation, staged file writes,
+isolated candidate verification, evidence persistence, and publication
+adapters remain unimplemented. The candidate validator only creates an
+in-memory candidate and never writes files or executes commands. Inference
+requires the exact Qwen2.5 tokenizer asset and a budget result sealed by the
+prompt-budget constructor. The template reserve is explicit and configurable;
+Ollama's server-reported `prompt_eval_count` is retained as runtime evidence.
+The local Ollama API documentation does not document `/api/tokenize`, so the
+harness does not assume that endpoint exists. Do not describe the full
+repair workflow as end-to-end until the missing execution and evidence layers
+are implemented and independently verified.
 
 ## Operating modes
 

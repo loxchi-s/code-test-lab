@@ -38,19 +38,20 @@ type report struct {
 
 func main() {
 	var (
-		model = flag.String("model", "qwen2.5-coder:1.5b", "Ollama model tag")
-		endpoint = flag.String("endpoint", "http://127.0.0.1:11434", "loopback Ollama endpoint")
-		numCtx = flag.Int("num-ctx", 16384, "model context size")
-		numPredict = flag.Int("num-predict", 768, "maximum generated tokens")
-		safetyReserve = flag.Int("safety-reserve", 256, "reserved context tokens")
+		model           = flag.String("model", "qwen2.5-coder:1.5b", "Ollama model tag")
+		endpoint        = flag.String("endpoint", "http://127.0.0.1:11434", "loopback Ollama endpoint")
+		tokenizerJSON   = flag.String("tokenizer-json", "tokenizer.json", "local Hugging Face tokenizer.json")
+		numCtx          = flag.Int("num-ctx", 16384, "model context size")
+		numPredict      = flag.Int("num-predict", 768, "maximum generated tokens")
+		safetyReserve   = flag.Int("safety-reserve", 256, "reserved context tokens")
 		templateReserve = flag.Int("template-reserve", 1024, "conservative hidden template-token reserve")
-		timeout = flag.Duration("timeout", 10*time.Minute, "single inference timeout")
-		temperature = flag.Float64("temperature", 0.1, "sampling temperature")
-		topP = flag.Float64("top-p", 0.3, "top-p sampling")
-		topK = flag.Int("top-k", 15, "top-k sampling")
-		repeatPenalty = flag.Float64("repeat-penalty", 1.1, "repeat penalty")
-		repeatLastN = flag.Int("repeat-last-n", 64, "repeat penalty lookback")
-		numThread = flag.Int("num-thread", 4, "CPU threads")
+		timeout         = flag.Duration("timeout", 10*time.Minute, "single inference timeout")
+		temperature     = flag.Float64("temperature", 0.1, "sampling temperature")
+		topP            = flag.Float64("top-p", 0.3, "top-p sampling")
+		topK            = flag.Int("top-k", 15, "top-k sampling")
+		repeatPenalty   = flag.Float64("repeat-penalty", 1.1, "repeat penalty")
+		repeatLastN     = flag.Int("repeat-last-n", 64, "repeat penalty lookback")
+		numThread       = flag.Int("num-thread", 4, "CPU threads")
 	)
 	flag.Parse()
 
@@ -65,9 +66,9 @@ func main() {
 		fail("prompt exceeds 2 MiB")
 	}
 
-	estimator, err := tokenizer.NewQwen25ByteUpperBound(*model, *templateReserve)
+	estimator, err := tokenizer.LoadQwen25Tokenizer(*model, *tokenizerJSON, *templateReserve)
 	if err != nil {
-		fail("initialize tokenizer bound: %v", err)
+		fail("initialize model tokenizer: %v", err)
 	}
 	budget, err := promptbudget.Build(string(prompt), promptbudget.Config{
 		NumCtx: *numCtx, NumPredict: *numPredict, SafetyReserve: *safetyReserve,

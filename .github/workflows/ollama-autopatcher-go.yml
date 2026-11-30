@@ -46,6 +46,12 @@ jobs:
             *) echo "::error::Expected Go 1.27.x"; exit 1 ;;
           esac
 
+      - name: Download and verify pinned dependencies
+        run: |
+          go mod download
+          go mod verify
+          cat go.sum
+
       - name: Verify formatting
         shell: bash
         run: |
