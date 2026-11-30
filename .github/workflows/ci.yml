@@ -462,9 +462,9 @@ jobs:
           )
           metrics = report["inference_metrics"]
           assert isinstance(metrics, dict)
-          assert metrics["attempts"] in {1, 2}
-          assert metrics["retry_count"] == metrics["attempts"] - 1
-          assert len(metrics["calls"]) == metrics["attempts"]
+          assert metrics["attempts"] == 1
+          assert metrics["retry_count"] == 0
+          assert len(metrics["calls"]) == 1
           metric_names = {
               "prompt_eval_count", "eval_count", "total_duration",
               "prompt_eval_duration", "eval_duration",
