@@ -1,6 +1,6 @@
 # Linux Process Isolation Design
 
-Status: design only. No process runner, sandbox, cgroup manager, or seccomp profile is implemented by this document.
+Status: partially implemented. The cgroup v2 resource-control adapter and application-level atomic-start coordinator exist with filesystem/fake-based unit tests. The Linux Bubblewrap launcher, reviewed seccomp profile, complete mount plan, process runner, and runtime isolation proof are not implemented. This document is a design specification, not evidence that untrusted execution is safe.
 
 ## Decision
 
@@ -14,7 +14,8 @@ No fallback to plain execution, `chroot`, Docker socket access, setuid helpers, 
 
 Proposed packages:
 
-- `internal/processrunner`: application-layer request/result types, policy validation, bounded output contract, and the `Sandbox` port. No OS, subprocess, cgroup, or Bubblewrap imports.
+- `internal/startbarrier`: application-layer orchestration port for atomic cgroup launch, process identity verification, and start-gate release. No OS, subprocess, cgroup path, or Bubblewrap imports.
+- `internal/processrunner`: future application-layer request/result types, policy validation, bounded output contract, and the `Sandbox` port. No OS, subprocess, cgroup, or Bubblewrap imports.
 - `internal/processrunner/linuxbwrap`: infrastructure adapter that constructs a fixed Bubblewrap argument vector and starts the trusted `bwrap` binary. It must not accept arbitrary Bubblewrap flags from callers.
 - `internal/resourcecontrol`: resource-limit port and policy types.
 - `internal/resourcecontrol/cgroupv2`: Linux cgroup v2 adapter. It owns delegated cgroup creation, limit writes, process membership, telemetry reads, and cleanup.
@@ -124,8 +125,9 @@ Requested
   -> CreateResourceGroup
   -> PrepareSeccompProfile
   -> PreparePrivateMountPlan
-  -> StartBlockedLauncher
-  -> AttachAndVerifyCgroup
+  -> OpenCgroupLaunchDescriptor
+  -> StartBlockedLauncherInCgroup (clone3 + CLONE_INTO_CGROUP + pidfd)
+  -> VerifyMembershipAndProcessIdentity
   -> ReleaseStartBarrier
   -> Execute
   -> TerminateDescendants
@@ -170,7 +172,7 @@ The probe is read-only apart from creating and removing a disposable child cgrou
 ## Current gaps
 
 - Candidate staging excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
-- The cgroup v2 resource-control port and adapter are implemented with filesystem-contract tests. The tests do not prove kernel enforcement, real cgroup delegation, or race-free path handling. Process placement is designed around clone3/CLONE_INTO_CGROUP; no runtime launcher integration has verified it yet.
+- The cgroup v2 resource-control port and adapter are implemented with filesystem-contract tests. The tests do not prove kernel enforcement, real cgroup delegation, or race-free path handling. An opt-in Linux integration test now exercises clone3/CLONE_INTO_CGROUP and pidfd when CODE_TEST_LAB_CGROUP_ROOT points to a genuinely delegated cgroup v2 subtree; it has not yet been run on a qualifying host.
 - The `internal/startbarrier` application coordinator is implemented and unit-tested with fakes. It requires atomic process creation into the cgroup plus a pidfd; no Bubblewrap launcher adapter currently implements its `Launcher` and `BlockedProcess` contracts.
 - The read-only Linux capability report exists in the Go workflow, but the observed runner does not provide the required delegated child controllers. Bubblewrap namespace smoke-test success does not prove the full namespace/mount profile.
 - There is no reviewed seccomp profile or verified Bubblewrap mount-plan adapter.
