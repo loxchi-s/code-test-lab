@@ -19,6 +19,7 @@ dev = [
   "bandit>=1.7",
   "types-PyYAML>=6.0",
   "import-linter==2.16",
+  "cryptography>=44.0",
 ]
 
 [tool.hatch.build.targets.wheel]
