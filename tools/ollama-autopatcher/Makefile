@@ -9,7 +9,8 @@ vet:
 	$(GO) vet ./...
 
 fmt-check:
-	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
+	@files="$$(gofmt -l .)"; \
+	if [ -n "$$files" ]; then printf '%s\n' "$$files"; exit 1; fi
 
 model-smoke:
 	$(GO) run ./cmd/model-smoke
