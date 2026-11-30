@@ -24,53 +24,127 @@ func decodeInstructions(t *testing.T, program []byte) []instruction {
 	return out
 }
 
-func TestCompileArchitectureGuardAndDenyRules(t *testing.T) {
-	tests := []struct {
+func evaluate(t *testing.T, program []byte, auditArch, syscallNR, arg0 uint32) uint32 {
+	t.Helper()
+	instructions := decodeInstructions(t, program)
+	var accumulator uint32
+	for pc, steps := 0, 0; pc < len(instructions); steps++ {
+		if steps > len(instructions)*2 {
+			t.Fatal("BPF program did not terminate")
+		}
+		ins := instructions[pc]
+		switch ins.code {
+		case bpfLDWABS:
+			switch ins.k {
+			case seccompDataArch:
+				accumulator = auditArch
+			case seccompDataNR:
+				accumulator = syscallNR
+			case seccompDataArg0:
+				accumulator = arg0
+			default:
+				t.Fatalf("unsupported BPF load offset %d", ins.k)
+			}
+			pc++
+		case bpfJMPEQK:
+			if accumulator == ins.k {
+				pc += 1 + int(ins.jt)
+			} else {
+				pc += 1 + int(ins.jf)
+			}
+		case bpfJSETK:
+			if accumulator&ins.k != 0 {
+				pc += 1 + int(ins.jt)
+			} else {
+				pc += 1 + int(ins.jf)
+			}
+		case bpfRETK:
+			return ins.k
+		default:
+			t.Fatalf("unsupported BPF opcode %#x", ins.code)
+		}
+	}
+	t.Fatal("BPF program ended without a return")
+	return 0
+}
+
+func architectureCases() []struct {
+	name      string
+	arch      Architecture
+	auditArch uint32
+	cloneNR   uint32
+	ptraceNR  uint32
+} {
+	return []struct {
 		name      string
 		arch      Architecture
 		auditArch uint32
+		cloneNR   uint32
+		ptraceNR  uint32
 	}{
-		{name: "amd64", arch: AMD64, auditArch: 0xc000003e},
-		{name: "arm64", arch: ARM64, auditArch: 0xc00000b7},
+		{name: "amd64", arch: AMD64, auditArch: 0xc000003e, cloneNR: 56, ptraceNR: 101},
+		{name: "arm64", arch: ARM64, auditArch: 0xc00000b7, cloneNR: 220, ptraceNR: 117},
 	}
+}
 
-	for _, tt := range tests {
+func TestCompileArchitectureGuardAndDenyRules(t *testing.T) {
+	for _, tt := range architectureCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			program, err := Compile(tt.arch)
 			if err != nil {
 				t.Fatalf("Compile() error = %v", err)
 			}
-			instructions := decodeInstructions(t, program)
-			if len(instructions) < 5 {
-				t.Fatalf("instruction count = %d, want at least 5", len(instructions))
+			if len(program)%8 != 0 {
+				t.Fatalf("program length = %d, want multiple of 8", len(program))
 			}
-			if got := instructions[0]; got.code != bpfLDWABS || got.k != seccompDataArch {
-				t.Fatalf("architecture load = %#v", got)
+			if got := evaluate(t, program, tt.auditArch^1, 999999, 0); got != seccompRetKillProcess {
+				t.Fatalf("wrong-architecture action = %#x, want kill-process", got)
 			}
-			if got := instructions[1]; got.code != bpfJMPEQK || got.jt != 1 || got.jf != 0 || got.k != tt.auditArch {
-				t.Fatalf("architecture comparison = %#v", got)
+			if got := evaluate(t, program, tt.auditArch, tt.ptraceNR, 0); got != seccompRetErrno|permissionDenied {
+				t.Fatalf("ptrace action = %#x, want EPERM", got)
 			}
-			if got := instructions[2]; got.code != bpfRETK || got.k != seccompRetKillProcess {
-				t.Fatalf("architecture mismatch action = %#v", got)
+			if got := evaluate(t, program, tt.auditArch, 999999, 0); got != seccompRetAllow {
+				t.Fatalf("unknown syscall action = %#x, want allow", got)
 			}
-			if got := instructions[3]; got.code != bpfLDWABS || got.k != seccompDataNR {
-				t.Fatalf("syscall number load = %#v", got)
-			}
+		})
+	}
+}
 
-			if (len(instructions)-5)%2 != 0 {
-				t.Fatalf("deny-rule instruction layout is malformed: %d instructions", len(instructions))
+func TestCompileBlocksNamespaceFlagsInClone(t *testing.T) {
+	const cloneFlagsMask = uint32(0x00000080 | 0x00020000 | 0x02000000 | 0x04000000 |
+		0x08000000 | 0x10000000 | 0x20000000 | 0x40000000)
+
+	for _, tt := range architectureCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			program, err := Compile(tt.arch)
+			if err != nil {
+				t.Fatal(err)
 			}
-			for i := 4; i < len(instructions)-1; i += 2 {
-				compare, action := instructions[i], instructions[i+1]
-				if compare.code != bpfJMPEQK || compare.jt != 0 || compare.jf != 1 {
-					t.Fatalf("deny comparison %d = %#v", i, compare)
+			for bit := uint32(1); bit != 0; bit <<= 1 {
+				if cloneFlagsMask&bit == 0 {
+					continue
 				}
-				if action.code != bpfRETK || action.k != seccompRetErrno|permissionDenied {
-					t.Fatalf("deny action %d = %#v", i+1, action)
+				if got := evaluate(t, program, tt.auditArch, tt.cloneNR, bit); got != seccompRetErrno|permissionDenied {
+					t.Errorf("clone flags %#x action = %#x, want EPERM", bit, got)
 				}
 			}
-			if got := instructions[len(instructions)-1]; got.code != bpfRETK || got.k != seccompRetAllow {
-				t.Fatalf("default action = %#v, want allow", got)
+			const ordinaryThreadFlags = uint32(0x00010f00)
+			if got := evaluate(t, program, tt.auditArch, tt.cloneNR, ordinaryThreadFlags); got != seccompRetAllow {
+				t.Fatalf("ordinary Go thread clone action = %#x, want allow", got)
+			}
+		})
+	}
+}
+
+func TestCompileMakesClone3FallbackPossible(t *testing.T) {
+	for _, tt := range architectureCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			program, err := Compile(tt.arch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := evaluate(t, program, tt.auditArch, 435, 0); got != seccompRetErrno|linuxENOSYS {
+				t.Fatalf("clone3 action = %#x, want ENOSYS", got)
 			}
 		})
 	}
