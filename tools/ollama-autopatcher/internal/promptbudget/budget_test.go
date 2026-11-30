@@ -9,7 +9,7 @@ import (
 type pointerEstimator struct{}
 
 func (*pointerEstimator) EstimateTokens(string) (int, error) { return 1, nil }
-func (*pointerEstimator) Name() string { return "pointer" }
+func (*pointerEstimator) Name() string                       { return "pointer" }
 
 type fixedEstimator struct {
 	tokens int
