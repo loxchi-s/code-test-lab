@@ -45,7 +45,7 @@ jobs:
           trim() {
             local value="$1"
             value="${value#"${value%%[![:space:]]*}"}"
-            value="${value%"${value##*[![:space:]]}"
+            value="${value%"${value##*[![:space:]]}"}"
             printf '%s' "$value"
           }
           TARGET_REPOSITORY="$(trim "$TARGET_REPOSITORY")"
