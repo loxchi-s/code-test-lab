@@ -1,6 +1,8 @@
 package patchvalidator
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -87,6 +89,21 @@ func TestValidateSnapshotRejectsStaleSource(t *testing.T) {
 	}
 	if err := ValidateSnapshot(source+"concurrent edit", candidate); err == nil {
 		t.Fatal("expected stale source to be rejected")
+	}
+}
+
+func TestValidateSnapshotRejectsInvalidCandidateBytes(t *testing.T) {
+	source := "valid source"
+	originalHash := sha256.Sum256([]byte(source))
+	invalid := string([]byte{0xff})
+	candidateHash := sha256.Sum256([]byte(invalid))
+	candidate := Candidate{
+		UpdatedSource:   invalid,
+		OriginalSHA256:  hex.EncodeToString(originalHash[:]),
+		CandidateSHA256: hex.EncodeToString(candidateHash[:]),
+	}
+	if err := ValidateSnapshot(source, candidate); err == nil {
+		t.Fatal("expected invalid UTF-8 candidate to be rejected")
 	}
 }
 
