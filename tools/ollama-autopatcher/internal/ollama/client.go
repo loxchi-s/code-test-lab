@@ -169,6 +169,9 @@ func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget
 	if err := json.Unmarshal(responseBody, &envelope); err != nil {
 		return Response{}, fmt.Errorf("decode Ollama response: %w", err)
 	}
+	if envelope.Model != model {
+		return Response{}, fmt.Errorf("Ollama response model does not match the requested model")
+	}
 	if !envelope.Done || envelope.DoneReason == "length" {
 		return Response{}, fmt.Errorf("Ollama response is incomplete")
 	}
