@@ -181,7 +181,7 @@ def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"Duplicate JSON object key: {key}")
+            raise ValueError("Duplicate JSON object key")
         result[key] = value
     return result
 
@@ -414,7 +414,7 @@ def main() -> int:
         result, changed_paths, rejection_reasons
     )
     report = {
-        "schema_version": 2,
+        "schema_version": 3,
         "model": model,
         "review_type": "experimental_non_blocking",
         "findings": findings,
