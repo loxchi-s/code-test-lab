@@ -4,9 +4,9 @@ import "testing"
 
 func TestClassifyKnownDiagnostics(t *testing.T) {
 	cases := []struct {
-		name string
+		name  string
 		input string
-		want Kind
+		want  Kind
 	}{
 		{"timeout", "context deadline exceeded", KindTimeout},
 		{"network", "dial tcp: connection refused", KindNetwork},
