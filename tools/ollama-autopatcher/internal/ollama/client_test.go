@@ -137,6 +137,25 @@ func TestGenerateRejectsInvalidModelAndBudget(t *testing.T) {
 	}
 }
 
+func TestGenerateRejectsUnexpectedResponseModel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(generateResponse{
+			Model: "unexpected-model:latest", Response: "candidate", Done: true,
+			DoneReason: "stop", PromptEvalCount: 10, EvalCount: 3,
+		})
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if _, err := client.Generate(context.Background(), "qwen2.5-coder:1.5b", validPrompt()); err == nil {
+		t.Fatal("expected response from an unexpected model to be rejected")
+	}
+}
+
 func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 	cases := []struct {
 		name     string
