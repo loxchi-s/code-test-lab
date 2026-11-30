@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"strings"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
@@ -166,3 +167,36 @@ func TestNewRejectsNilDependencies(t *testing.T) {
 	}
 }
 
+
+func TestNewRejectsTypedNilDependency(t *testing.T) {
+	var inspector *fakeInspector
+	_, err := New(inspector, &fakeRenderer{}, &fakeEstimator{}, &fakeGenerator{})
+	if err == nil {
+		t.Fatal("expected typed nil inspector to be rejected")
+	}
+}
+
+func TestGenerateRejectsOversizedRenderInputBeforeInspection(t *testing.T) {
+	gate, inspector, _, _, generator := newTestGate(t)
+	_, err := gate.Generate(context.Background(), Request{
+		Model: "model:latest",
+		Input: PromptInput{User: strings.Repeat("x", maxRenderInputBytes+1)},
+		NumPredict: 128, SafetyReserve: 64,
+	})
+	if err == nil || inspector.calls != 0 || generator.calls != 0 {
+		t.Fatalf("oversized input was not rejected before inspection: err=%v inspect=%d generate=%d",
+			err, inspector.calls, generator.calls)
+	}
+}
+
+func TestGenerateRejectsNilContext(t *testing.T) {
+	gate, inspector, _, _, generator := newTestGate(t)
+	_, err := gate.Generate(nil, Request{
+		Model: "model:latest", Input: PromptInput{User: "request"},
+		NumPredict: 128, SafetyReserve: 64,
+	})
+	if err == nil || inspector.calls != 0 || generator.calls != 0 {
+		t.Fatalf("nil context was not rejected: err=%v inspect=%d generate=%d",
+			err, inspector.calls, generator.calls)
+	}
+}
