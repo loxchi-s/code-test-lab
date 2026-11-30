@@ -56,6 +56,23 @@ func TestBuildCandidateRejectsStaleSnapshotBeforePatchValidation(t *testing.T) {
 	}
 }
 
+func TestBuildCandidateRejectsEmptyOrOversizedReaderOutput(t *testing.T) {
+	for name, source := range map[string][]byte{
+		"empty":    {},
+		"oversized": make([]byte, maxSourceBytes+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			reader := &fakeSourceReader{content: source}
+			_, err := BuildCandidate(reader, "/workspace", SourceSnapshot{
+				Path: "file.go", SHA256: sourceHash(source),
+			}, patchvalidator.Patch{Old: "a", New: "b"})
+			if err == nil {
+				t.Fatal("expected invalid source size to be rejected")
+			}
+		})
+	}
+}
+
 func TestBuildCandidateRejectsInvalidSnapshotBeforeReading(t *testing.T) {
 	reader := &fakeSourceReader{content: []byte("source")}
 	_, err := BuildCandidate(reader, "/workspace", SourceSnapshot{
