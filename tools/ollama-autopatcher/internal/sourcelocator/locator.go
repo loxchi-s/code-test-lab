@@ -1,6 +1,8 @@
 package sourcelocator
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -26,10 +28,11 @@ type Location struct {
 
 // Window contains a bounded source excerpt and its original line coordinates.
 type Window struct {
-	Path       string
-	StartLine  int
-	TargetLine int
-	Text       string
+	Path           string
+	StartLine      int
+	TargetLine     int
+	Text           string
+	SourceSHA256   string
 }
 
 func ParseLocation(diagnostic string) (Location, error) {
@@ -119,9 +122,9 @@ func ExtractWindow(rootPath, diagnostic string, radius int) (Window, error) {
 		return Window{}, fmt.Errorf("source file is empty")
 	}
 
-	normalized := strings.ReplaceAll(string(content), "\r\n", "\n")
-	lines := strings.Split(normalized, "\n")
-	if strings.HasSuffix(normalized, "\n") {
+	sourceText := string(content)
+	lines := strings.Split(sourceText, "\n")
+	if strings.HasSuffix(sourceText, "\n") {
 		lines = lines[:len(lines)-1]
 	}
 	if location.Line > len(lines) {
@@ -135,10 +138,12 @@ func ExtractWindow(rootPath, diagnostic string, radius int) (Window, error) {
 	if end > len(lines) {
 		end = len(lines)
 	}
+	sourceHash := sha256.Sum256(content)
 	return Window{
-		Path:       relative,
-		StartLine:  start,
-		TargetLine: location.Line,
-		Text:       strings.Join(lines[start-1:end], "\n"),
+		Path:         relative,
+		StartLine:    start,
+		TargetLine:   location.Line,
+		Text:         strings.Join(lines[start-1:end], "\n"),
+		SourceSHA256: hex.EncodeToString(sourceHash[:]),
 	}, nil
 }
