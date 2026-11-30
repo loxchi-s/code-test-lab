@@ -5,7 +5,7 @@ description: >
   candidate patches from a local Ollama model, and validate patches with
   deterministic CPU-side checks. Use when building or reviewing an automated
   Go/Python repair workflow. Never apply or publish an unverified patch.
-compatibility: Go 1.24+, Python 3.12+, Ollama local HTTP API. GitHub CLI is
+compatibility: Go 1.27+, Python 3.12+, Ollama local HTTP API. GitHub CLI is
   optional and must be available only when fetching Actions logs.
 metadata:
   category: software-engineering
