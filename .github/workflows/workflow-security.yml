@@ -86,6 +86,42 @@ jobs:
             --redact --no-banner \
             --log-opts="--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head"
 
+      - name: Identify PR-introduced secret findings without exposing values
+        if: always() && github.event_name == 'pull_request'
+        env:
+          TRUSTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TRUSTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          trusted_dir="$RUNNER_TEMP/pr-range-gitleaks"
+          git worktree add --detach "$trusted_dir" "$TRUSTED_BASE_SHA"
+          trusted_config="$trusted_dir/.gitleaks.toml"
+          if [ ! -f "$trusted_config" ]; then
+            {
+              echo '[extend]'
+              echo 'useDefault = true'
+            } > "$trusted_config"
+          fi
+          trusted_ignore="$trusted_dir/.gitleaksignore"
+          if [ ! -f "$trusted_ignore" ]; then
+            : > "$trusted_ignore"
+          fi
+          report="$RUNNER_TEMP/gitleaks-pr-range.json"
+          cd "$trusted_dir"
+          set +e
+          gitleaks git . \
+            --config "$trusted_config" \
+            --gitleaks-ignore-path "$trusted_ignore" \
+            --ignore-gitleaks-allow \
+            --redact --no-banner \
+            --report-format json --report-path "$report" \
+            --log-opts="$TRUSTED_BASE_SHA..$TRUSTED_HEAD_SHA"
+          scan_status=$?
+          set -e
+          if [ -s "$report" ]; then
+            jq -r 'if length == 0 then "No PR-range secret findings" else .[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Author, .Date] | @tsv end' "$report"
+          fi
+          exit "$scan_status"
+
   zizmor:
     name: GitHub Actions security audit
     runs-on: ubuntu-latest
