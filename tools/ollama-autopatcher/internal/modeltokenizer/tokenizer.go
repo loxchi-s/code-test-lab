@@ -89,18 +89,18 @@ func (e *Estimator) EstimateTokens(prompt string) (int, error) {
 	return len(ids), nil
 }
 
-// Name returns provenance suitable for promptbudget.Result evidence.
+// Name returns unambiguous provenance suitable for promptbudget.Result evidence.
 func (e *Estimator) Name() string {
 	if e == nil {
 		return ""
 	}
 	return fmt.Sprintf(
-		"hf-tokenizer:%s@%s:model=%s:template=%s:tokenizer=%s",
-		e.identity.TokenizerRevision,
-		e.identity.TokenizerSHA256,
-		strings.TrimPrefix(e.identity.ModelDigest, "sha256:"),
-		e.identity.TemplateSHA256,
+		"hf-tokenizer[revision=%s,asset_sha256=%s,model_tag=%s,model_digest=%s,template_sha256=%s]",
+		strings.ToLower(e.identity.TokenizerRevision),
+		strings.ToLower(e.identity.TokenizerSHA256),
 		e.identity.ModelTag,
+		normalizeDigest(e.identity.ModelDigest),
+		strings.ToLower(e.identity.TemplateSHA256),
 	)
 }
 
