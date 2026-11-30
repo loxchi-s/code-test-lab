@@ -128,7 +128,7 @@ func TestValidateModelRequiresExactIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := estimator.ValidateModel(identity.ModelTag, strings.ToUpper(identity.ModelDigest), template); err != nil {
+	if err := estimator.ValidateModel(identity.ModelTag, "sha256:" + strings.ToUpper(strings.TrimPrefix(identity.ModelDigest, "sha256:")), template); err != nil {
 		t.Fatalf("matching identity rejected: %v", err)
 	}
 	cases := []struct {
