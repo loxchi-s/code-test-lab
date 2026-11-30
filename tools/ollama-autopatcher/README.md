@@ -8,7 +8,8 @@ This is a standalone Go module for deterministic, CPU-only triage. It is intenti
 - `internal/classifier`: ordered diagnostic labels and SHA-256 fingerprints. Classification is descriptive only; it never selects or applies a repair.
 - `internal/sourcelocator`: Go/Python diagnostic parsing, `os.Root` workspace confinement, regular-file validation, 8 MiB source limit, and bounded source windows (radius <= 100).
 - `internal/patchvalidator`: strict `<old>/<new>` envelope parsing, bounded UTF-8 payloads, exact unique-match validation (including overlapping matches), in-memory candidate generation, stale-source detection, and before/after SHA-256 integrity checks.
-- `internal/promptbudget`: fail-closed prompt budgeting with a 90% input-context ceiling, output-token reservation, and no truncation or context dropping. A model-compatible tokenizer estimator must be injected; missing or failed estimation blocks inference.
+- `internal/promptbudget`: fail-closed prompt budgeting with a 90% input-context ceiling, output-token reservation, and no truncation or context dropping. A model-compatible conservative tokenizer estimator must be injected; missing or failed estimation blocks inference.
+- `internal/ollama`: bounded non-streaming `/api/generate` adapter restricted to loopback IPs, with proxies and redirects disabled, request timeouts, response-size limits, and post-generation token-usage checks.
 
 All current packages use only the Go standard library. Their unit tests do not require Ollama, GitHub CLI, a database, or network access.
 
@@ -30,7 +31,7 @@ The initial Go core passed GitHub Actions run [#51](https://github.com/loxchi-s/
 
 ## Explicitly not implemented
 
-There is no GitHub log-fetch adapter, Ollama client, prompt/token-budget builder, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
+There is no production tokenizer implementation, GitHub log-fetch adapter, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The Ollama adapter cannot be used for inference until a model-compatible conservative tokenizer is provided. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
 
 ## Security boundary
 
@@ -38,9 +39,8 @@ Source reads are anchored to an `os.Root` opened on the workspace. Traversal and
 
 ## Next implementation order
 
-1. Validate the new prompt-budget package in GitHub Actions.
-2. Implement a model-compatible tokenizer adapter; until then, prompt estimation must fail closed.
-3. Add an Ollama adapter with loopback-only transport, bounded requests/responses, and redirect rejection.
-4. Add stale-source revalidation and staged candidate verification without touching the working tree.
-5. Add isolated process execution with bounded resources and cancellation.
-6. Add evidence persistence only after the storage contract is designed, then consider publication adapters behind explicit authorization.
+1. Validate prompt budgeting and the Ollama adapter in GitHub Actions.
+2. Implement and independently verify a model-compatible conservative tokenizer adapter; until then, inference remains blocked.
+3. Add stale-source revalidation and staged candidate verification without touching the working tree.
+4. Add isolated process execution with bounded resources and cancellation.
+5. Add evidence persistence only after the storage contract is designed, then consider publication adapters behind explicit authorization.
