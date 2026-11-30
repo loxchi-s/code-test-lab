@@ -3,8 +3,8 @@ package inferencegate
 import (
 	"context"
 	"errors"
-	"testing"
 	"strings"
+	"testing"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
 )
@@ -15,7 +15,7 @@ type fakeInspector struct {
 	calls int
 }
 
-func (f *fakeInspector) Inspect(context.Context, string) (ollama.ModelInfo, error) {
+func (f *fakeInspector) Inspect(context.Context, string) (ModelSnapshot, error) {
 	f.calls++
 	return f.model, f.err
 }
@@ -53,7 +53,7 @@ type fakeGenerator struct {
 	budget   promptbudget.Result
 }
 
-func (f *fakeGenerator) Generate(_ context.Context, _ string, budget promptbudget.Result) (ollama.Response, error) {
+func (f *fakeGenerator) Generate(_ context.Context, _ string, budget promptbudget.Result) (GenerationResult, error) {
 	f.calls++
 	f.budget = budget
 	return f.response, f.err
@@ -61,13 +61,13 @@ func (f *fakeGenerator) Generate(_ context.Context, _ string, budget promptbudge
 
 func newTestGate(t *testing.T) (*Gate, *fakeInspector, *fakeRenderer, *fakeEstimator, *fakeGenerator) {
 	t.Helper()
-	inspector := &fakeInspector{model: ollama.ModelInfo{
+	inspector := &fakeInspector{model: ModelSnapshot{
 		ModelTag: "model:latest", Digest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		Architecture: "qwen2", ContextLength: 4096, Template: "verified-template",
 	}}
 	renderer := &fakeRenderer{prompt: "rendered full prompt"}
 	estimator := &fakeEstimator{}
-	generator := &fakeGenerator{response: ollama.Response{Model: "model:latest", Text: "candidate"}}
+	generator := &fakeGenerator{response: GenerationResult{Model: "model:latest", Text: "candidate"}}
 	gate, err := New(inspector, renderer, estimator, generator)
 	if err != nil {
 		t.Fatal(err)
