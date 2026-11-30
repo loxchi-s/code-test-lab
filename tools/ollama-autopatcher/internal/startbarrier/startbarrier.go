@@ -54,7 +54,11 @@ func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) 
 
 	target, err := group.OpenLaunchTarget()
 	if err != nil {
-		return nil, fmt.Errorf("open cgroup launch target: %w", err)
+		cause := fmt.Errorf("open cgroup launch target: %w", err)
+		if !isNil(target) {
+			return nil, errors.Join(cause, target.Close())
+		}
+		return nil, cause
 	}
 	if isNil(target) || target.FileDescriptor() < 0 {
 		if !isNil(target) {
