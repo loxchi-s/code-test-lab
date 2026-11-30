@@ -108,6 +108,13 @@ func (m *Manager) Create(ctx context.Context, id string, limits resourcecontrol.
 }
 
 func (m *Manager) checkDelegation() error {
+	isCgroup2, err := m.fs.IsCgroup2(m.root)
+	if err != nil {
+		return fmt.Errorf("revalidate cgroup v2 mount: %w", err)
+	}
+	if !isCgroup2 {
+		return fmt.Errorf("%w: configured root is no longer a cgroup v2 mount", ErrUnavailable)
+	}
 	controllers, err := m.fs.ReadFile(join(m.root, "cgroup.controllers"))
 	if err != nil {
 		return fmt.Errorf("%w: read controllers: %v", ErrUnavailable, err)
@@ -130,6 +137,13 @@ type group struct {
 }
 
 func (g *group) checkFiles() error {
+	isCgroup2, err := g.fs.IsCgroup2(g.path)
+	if err != nil {
+		return fmt.Errorf("revalidate resource group filesystem: %w", err)
+	}
+	if !isCgroup2 {
+		return fmt.Errorf("%w: resource group is no longer on cgroup v2", ErrUnavailable)
+	}
 	info, err := g.fs.Lstat(g.path)
 	if err != nil {
 		return err
@@ -142,8 +156,8 @@ func (g *group) checkFiles() error {
 		if err != nil {
 			return fmt.Errorf("%w: %s: %v", ErrUnavailable, name, err)
 		}
-		if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
-			return fmt.Errorf("%w: invalid control file %s", ErrUnsafePath, name)
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: control file %s is not a regular file", ErrUnsafePath, name)
 		}
 	}
 	return nil
@@ -176,6 +190,9 @@ func (g *group) Contains(pid int) (bool, error) {
 	if pid <= 0 {
 		return false, resourcecontrol.ErrInvalidPID
 	}
+	if err := g.checkFiles(); err != nil {
+		return false, err
+	}
 	data, err := g.fs.ReadFile(join(g.path, "cgroup.procs"))
 	if err != nil {
 		return false, fmt.Errorf("read process membership: %w", err)
@@ -193,6 +210,9 @@ func (g *group) Contains(pid int) (bool, error) {
 }
 
 func (g *group) Remove() error {
+	if err := g.checkFiles(); err != nil {
+		return err
+	}
 	data, err := g.fs.ReadFile(join(g.path, "cgroup.procs"))
 	if err != nil {
 		return fmt.Errorf("inspect processes before cleanup: %w", err)

@@ -12,7 +12,6 @@ type FileSystem interface {
 	ReadFile(name string) ([]byte, error)
 	WriteFile(name string, data []byte, perm os.FileMode) error
 	Mkdir(name string, perm os.FileMode) error
-	Stat(name string) (os.FileInfo, error)
 	Lstat(name string) (os.FileInfo, error)
 	Remove(name string) error
 }
@@ -27,9 +26,6 @@ func (osFileSystem) WriteFile(name string, data []byte, perm os.FileMode) error 
 }
 func (osFileSystem) Mkdir(name string, perm os.FileMode) error {
 	return os.Mkdir(name, perm)
-}
-func (osFileSystem) Stat(name string) (os.FileInfo, error) {
-	return os.Stat(name)
 }
 func (osFileSystem) Lstat(name string) (os.FileInfo, error) {
 	return os.Lstat(name)

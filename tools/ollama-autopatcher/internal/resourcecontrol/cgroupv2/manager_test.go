@@ -244,6 +244,90 @@ func TestCreateReportsRollbackFailure(t *testing.T) {
 	}
 }
 
+
+type directoryControlFS struct{ FileSystem }
+
+func (f directoryControlFS) Mkdir(name string, perm os.FileMode) error {
+	if err := (materializingFS{FileSystem: f.FileSystem}).Mkdir(name, perm); err != nil {
+		return err
+	}
+	control := filepath.Join(name, "memory.max")
+	if err := os.Remove(control); err != nil {
+		return err
+	}
+	return os.Mkdir(control, 0o700)
+}
+
+type cancelAfterFirstWriteFS struct {
+	FileSystem
+	cancel context.CancelFunc
+	writes int
+}
+
+func (f *cancelAfterFirstWriteFS) WriteFile(name string, data []byte, perm os.FileMode) error {
+	if err := f.FileSystem.WriteFile(name, data, perm); err != nil {
+		return err
+	}
+	if strings.HasSuffix(name, "memory.max") {
+		f.writes++
+		f.cancel()
+	}
+	return nil
+}
+
+func TestCreateRejectsNonRegularControlFileAndRollsBack(t *testing.T) {
+	root, _ := fixture(t)
+	base := testFS{FileSystem: osFileSystem{}, root: root}
+	m, err := New(root, directoryControlFS{FileSystem: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(context.Background(), "job-special-file", validLimits())
+	if !errors.Is(err, ErrUnsafePath) {
+		t.Fatalf("Create() error = %v, want ErrUnsafePath", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(root, "job-special-file")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("invalid group remains after rollback: %v", statErr)
+	}
+}
+
+func TestCreateRollsBackWhenContextCancelledDuringProvisioning(t *testing.T) {
+	root, _ := fixture(t)
+	base := materializingFS{FileSystem: testFS{FileSystem: osFileSystem{}, root: root}, root: root}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	faults := &cancelAfterFirstWriteFS{FileSystem: base, cancel: cancel}
+	m, err := New(root, faults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(ctx, "job-cancelled", validLimits())
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Create() error = %v, want context.Canceled", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(root, "job-cancelled")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("cancelled group remains after rollback: %v", statErr)
+	}
+}
+
+func TestRemoveFailsClosedWhenFilesystemChanges(t *testing.T) {
+	root, m := fixture(t)
+	m.fs = materializingFS{FileSystem: m.fs, root: root}
+	g, err := m.Create(context.Background(), "job-mount-change", validLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := &mountSwitchFS{FileSystem: m.fs}
+	g.(*group).fs = changed
+	if err := g.Remove(); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Remove() error = %v, want ErrUnavailable", err)
+	}
+}
+
+type mountSwitchFS struct{ FileSystem }
+
+func (mountSwitchFS) IsCgroup2(string) (bool, error) { return false, nil }
+
 func TestCreateHonorsCancelledContext(t *testing.T) {
 	_, m := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
