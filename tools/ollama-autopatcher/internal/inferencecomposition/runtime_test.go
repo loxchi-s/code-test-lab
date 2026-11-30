@@ -101,3 +101,108 @@ func TestRuntimeGenerateRejectsNilOrClosedRuntime(t *testing.T) {
 		t.Fatal("Generate() on closed runtime unexpectedly succeeded")
 	}
 }
+
+
+type blockingRenderer struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (r *blockingRenderer) Render(ctx context.Context, _ string, _ inferencegate.PromptInput) (string, error) {
+	close(r.entered)
+	select {
+	case <-r.release:
+		return "rendered", nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+type lifecycleInspector struct{}
+
+func (lifecycleInspector) Inspect(context.Context, string) (inferencegate.ModelSnapshot, error) {
+	return inferencegate.ModelSnapshot{
+		ModelTag: "test:latest", Digest: "digest",
+		ContextLength: 32, Template: "template",
+	}, nil
+}
+
+type lifecycleEstimator struct{}
+
+func (lifecycleEstimator) ValidateModel(string, string, string) error { return nil }
+func (lifecycleEstimator) EstimateTokens(string) (int, error)         { return 1, nil }
+func (lifecycleEstimator) Name() string                                { return "lifecycle-test" }
+
+type lifecycleGenerator struct{}
+
+func (lifecycleGenerator) Generate(_ context.Context, model string, _ promptbudget.Result) (inferencegate.GenerationResult, error) {
+	return inferencegate.GenerationResult{
+		Model: model, Text: "ok", PromptTokens: 1, GeneratedTokens: 1,
+	}, nil
+}
+
+func TestRuntimeCloseWaitsForInFlightGenerate(t *testing.T) {
+	t.Parallel()
+
+	renderer := &blockingRenderer{
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	gate, err := inferencegate.New(
+		lifecycleInspector{}, renderer, lifecycleEstimator{}, lifecycleGenerator{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &Runtime{gate: gate}
+
+	generateDone := make(chan error, 1)
+	go func() {
+		_, generateErr := runtime.Generate(context.Background(), inferencegate.Request{
+			Model: "test:latest", Input: inferencegate.PromptInput{User: "request"},
+			NumPredict: 4, SafetyReserve: 1,
+		})
+		generateDone <- generateErr
+	}()
+
+	select {
+	case <-renderer.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Generate() did not reach the blocking renderer")
+	}
+
+	closeDone := make(chan struct{})
+	go func() {
+		runtime.Close()
+		close(closeDone)
+	}()
+
+	select {
+	case <-closeDone:
+		t.Fatal("Close() returned while Generate() was still in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(renderer.release)
+	select {
+	case generateErr := <-generateDone:
+		if generateErr != nil {
+			t.Fatalf("in-flight Generate() failed: %v", generateErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("in-flight Generate() did not finish after renderer release")
+	}
+
+	select {
+	case <-closeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close() did not return after in-flight Generate() completed")
+	}
+
+	if _, err := runtime.Generate(context.Background(), inferencegate.Request{
+		Model: "test:latest", Input: inferencegate.PromptInput{User: "later"},
+		NumPredict: 4, SafetyReserve: 1,
+	}); err == nil {
+		t.Fatal("Generate() accepted a request after Close()")
+	}
+}
