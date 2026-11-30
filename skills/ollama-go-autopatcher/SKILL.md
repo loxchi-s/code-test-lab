@@ -45,14 +45,13 @@ results are available.
 When the caller requests a patch, emit only:
 
 <old>
-exact source text, preserving indentation and whitespace
-</old>
+exact source text, preserving indentation and whitespace</old>
 <new>
-replacement source text
-</new>
+replacement source text</new>
 
 Rules:
 - Copy the old block byte-for-byte from the supplied source.
+- Attach each closing tag directly after the final source byte; do not add a separator newline. This preserves whether the original block ends with a newline.
 - Do not invent surrounding context or normalize whitespace.
 - Require one unique exact occurrence. If zero or multiple matches exist,
   do not guess; request a narrower source excerpt.
@@ -64,11 +63,11 @@ Rules:
 When the caller requests a function, emit only:
 
 <write>
-one complete function
-</write>
+one complete function</write>
 
 Rules:
 - Generate only the requested Go or Python function.
+- Attach `</write>` directly after the final function byte so trailing newline state is unambiguous.
 - Keep it below 40 physical lines, excluding the wrapper tags.
 - Do not add imports, package declarations, tests, comments outside the
   function, explanations, or Markdown fences.
