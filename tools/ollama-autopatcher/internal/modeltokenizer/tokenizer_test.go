@@ -22,17 +22,18 @@ func fixture(t *testing.T) []byte {
 func validIdentity(data []byte) Identity {
 	sum := sha256.Sum256(data)
 	return Identity{
-		ModelTag: "qwen2.5-coder:1.5b",
-		ModelDigest: "sha256:" + strings.Repeat("a", 64),
-		TemplateSHA256: strings.Repeat("b", 64),
+		ModelTag:          "qwen2.5-coder:1.5b",
+		ModelDigest:       "sha256:" + strings.Repeat("a", 64),
+		TemplateSHA256:    strings.Repeat("b", 64),
 		TokenizerRevision: strings.Repeat("c", 40),
-		TokenizerSHA256: hex.EncodeToString(sum[:]),
+		TokenizerSHA256:   hex.EncodeToString(sum[:]),
 	}
 }
 
 func TestLoadVerifiesAssetAndCountsRawTokens(t *testing.T) {
 	data := fixture(t)
-	estimator, err := Load(bytes.NewReader(data), validIdentity(data))
+	identity := validIdentity(data)
+	estimator, err := Load(bytes.NewReader(data), identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +44,20 @@ func TestLoadVerifiesAssetAndCountsRawTokens(t *testing.T) {
 	if got != 1 {
 		t.Fatalf("EstimateTokens(abc) = %d, want 1", got)
 	}
-	if !strings.Contains(estimator.Name(), "qwen2.5-coder:1.5b") {
-		t.Fatalf("tokenizer provenance omits model tag: %q", estimator.Name())
+	name := estimator.Name()
+	for _, expected := range []string{
+		"revision=" + identity.TokenizerRevision,
+		"asset_sha256=" + identity.TokenizerSHA256,
+		"model_tag=" + identity.ModelTag,
+		"model_digest=" + strings.Repeat("a", 64),
+		"template_sha256=" + identity.TemplateSHA256,
+	} {
+		if !strings.Contains(name, expected) {
+			t.Fatalf("tokenizer provenance %q omits %q", name, expected)
+		}
+	}
+	if strings.Contains(name, "tokenizer="+identity.ModelTag) {
+		t.Fatalf("tokenizer provenance mislabels model tag: %q", name)
 	}
 }
 
@@ -128,7 +141,7 @@ func TestValidateModelRequiresExactIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := estimator.ValidateModel(identity.ModelTag, "sha256:" + strings.ToUpper(strings.TrimPrefix(identity.ModelDigest, "sha256:")), template); err != nil {
+	if err := estimator.ValidateModel(identity.ModelTag, "sha256:"+strings.ToUpper(strings.TrimPrefix(identity.ModelDigest, "sha256:")), template); err != nil {
 		t.Fatalf("matching identity rejected: %v", err)
 	}
 	cases := []struct {
