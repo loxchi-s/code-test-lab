@@ -100,6 +100,10 @@ func (f materializingFS) Mkdir(name string, perm os.FileMode) error {
 	return nil
 }
 
+func (f materializingFS) OpenDirectory(name string) (*os.File, error) {
+	return os.Open(name)
+}
+
 func TestCreateFailsClosedWithoutDelegatedControllers(t *testing.T) {
 	root, m := fixture(t)
 	if err := os.WriteFile(filepath.Join(root, "cgroup.subtree_control"), []byte(""), 0o600); err != nil {
