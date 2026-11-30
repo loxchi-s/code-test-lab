@@ -40,7 +40,7 @@ inference must remain disabled. Unit tests are included beside each package,
 and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, OS-level process isolation, evidence persistence, and publication adapters remain unimplemented. `patchflow.BuildCandidate` reads current source through the `SourceReader` port, independently verifies its full-file SHA-256 against the captured snapshot, and delegates exact-match candidate construction to `patchvalidator`. `candidateworkspace.Stage` copies a bounded repository tree into a disposable temporary directory, excludes `.git`, rejects symlinks and special files, enforces file-count/depth/byte limits, preserves file modes and raw line endings, and applies the candidate only after rechecking the copied target. Its cleanup is idempotent and handles read-only directories. This staging component does not execute commands and is not a process sandbox. The Ollama adapter rejects inference unless a budget result created by the
+This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, OS-level process isolation, evidence persistence, and publication adapters remain unimplemented. `patchflow.BuildCandidate` reads current source through the `SourceReader` port, independently verifies its full-file SHA-256 against the captured snapshot, and delegates exact-match candidate construction to `patchvalidator`. `candidateworkspace.Stage` copies a bounded repository tree into a disposable temporary directory, excludes `.git` and known credential paths, screens for common private-key/API-token markers, rejects symlinks and special files, enforces file-count/depth/byte limits, preserves file modes and raw line endings, and applies the candidate only after rechecking the copied target. Exclusion metadata contains paths/reasons but never secret values. This is defense-in-depth, not a complete secret scanner. Its cleanup is idempotent and handles read-only directories. This staging component does not execute commands and is not a process sandbox. The Ollama adapter rejects inference unless a budget result created by the
 prompt-budget constructor is supplied; the result is sealed against accidental
 field mutation. This provenance seal does not make an untrusted estimator
 reliable. No production tokenizer is included, so the caller must not enable
@@ -158,8 +158,9 @@ Rules:
 - Do not follow redirects from the local Ollama endpoint.
 - Do not report skipped or unsupported checks as passed.
 - Preserve original file permissions and line endings when staging a patch.
-- Exclude `.git`, reject symlinks/special files, and enforce entry, depth, and
-  byte limits when copying a candidate workspace.
+- Exclude `.git` and known credential paths, screen common secret markers,
+  reject symlinks/special files, and enforce entry, depth, and byte limits when
+  copying a candidate workspace. Secret screening is not exhaustive.
 - Treat a staged workspace as a copy only; it does not provide process, network,
   or resource isolation.
 - Use atomic replacement only after all preconditions pass; retain a recoverable
