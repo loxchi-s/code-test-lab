@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"reflect"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/patchvalidator"
 )
@@ -30,7 +31,7 @@ func BuildCandidate(
 	snapshot SourceSnapshot,
 	patch patchvalidator.Patch,
 ) (patchvalidator.Candidate, error) {
-	if reader == nil {
+	if isNilSourceReader(reader) {
 		return patchvalidator.Candidate{}, fmt.Errorf("source reader is required")
 	}
 	if workspaceRoot == "" {
@@ -58,4 +59,17 @@ func BuildCandidate(
 		return patchvalidator.Candidate{}, fmt.Errorf("build candidate: %w", err)
 	}
 	return candidate, nil
+}
+
+func isNilSourceReader(reader SourceReader) bool {
+	if reader == nil {
+		return true
+	}
+	value := reflect.ValueOf(reader)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
 }
