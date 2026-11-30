@@ -2,8 +2,10 @@ package candidateworkspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +42,7 @@ func (w *Workspace) Close() error {
 		return nil
 	}
 	w.once.Do(func() {
-		w.err = os.RemoveAll(w.path)
+		w.err = removeWorkspace(w.path)
 	})
 	return w.err
 }
@@ -277,4 +279,21 @@ func (r contextReader) Read(buffer []byte) (int, error) {
 		return 0, err
 	}
 	return r.reader.Read(buffer)
+}
+
+func removeWorkspace(path string) error {
+	chmodErr := filepath.WalkDir(path, func(current string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return os.Chmod(current, 0700)
+		}
+		return nil
+	})
+	if errors.Is(chmodErr, fs.ErrNotExist) {
+		chmodErr = nil
+	}
+	removeErr := os.RemoveAll(path)
+	return errors.Join(chmodErr, removeErr)
 }
