@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+
 def _run_variant(variant: str, source_root: Path, suite: Path) -> int:
     agent_lab = source_root / variant / "agent-lab"
     service = agent_lab / "dorker_agent" / "remote_audit_service.py"
