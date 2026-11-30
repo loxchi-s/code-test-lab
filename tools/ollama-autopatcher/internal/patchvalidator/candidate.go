@@ -28,6 +28,10 @@ func ValidateSnapshot(currentSource string, candidate Candidate) error {
 	if len(currentSource) == 0 || len(currentSource) > maxSourceBytes || !utf8.ValidString(currentSource) {
 		return fmt.Errorf("current source is invalid or outside size bounds")
 	}
+	if len(candidate.UpdatedSource) == 0 || len(candidate.UpdatedSource) > maxSourceBytes ||
+		!utf8.ValidString(candidate.UpdatedSource) {
+		return fmt.Errorf("candidate source is invalid or outside size bounds")
+	}
 	originalHash := sha256.Sum256([]byte(currentSource))
 	if hex.EncodeToString(originalHash[:]) != candidate.OriginalSHA256 {
 		return fmt.Errorf("source snapshot is stale")
