@@ -8,14 +8,14 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 def _run_variant(variant: str, source_root: Path, suite: Path) -> int:
     agent_lab = source_root / variant / "agent-lab"
     service = agent_lab / "dorker_agent" / "remote_audit_service.py"
     if not agent_lab.is_dir() or not service.is_file():
-        print(f"[ponytail] missing checked-out {variant} source: {service}", file=sys.stderr)
+        print(
+            f"[ponytail] missing checked-out {variant} source: {service}",
+            file=sys.stderr,
+        )
         return 2
 
     env = os.environ.copy()
