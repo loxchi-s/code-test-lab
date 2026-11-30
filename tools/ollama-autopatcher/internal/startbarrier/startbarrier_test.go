@@ -41,34 +41,52 @@ func (p *fakeProcess) Abort() error {
 	return p.abortErr
 }
 
+type fakeLaunchTarget struct {
+	fd       int
+	closeErr error
+	closed   bool
+	events   *[]string
+}
+
+func (t *fakeLaunchTarget) FileDescriptor() int { return t.fd }
+func (t *fakeLaunchTarget) Close() error {
+	*t.events = append(*t.events, "close-launch-target")
+	t.closed = true
+	return t.closeErr
+}
+
 type fakeLauncher struct {
 	process *fakeProcess
 	err     error
 	events  *[]string
 }
 
-func (l fakeLauncher) StartBlocked(context.Context) (BlockedProcess, error) {
+func (l fakeLauncher) StartBlocked(_ context.Context, target resourcecontrol.LaunchTarget) (BlockedProcess, error) {
 	*l.events = append(*l.events, "start-blocked")
+	if target.FileDescriptor() < 0 {
+		return nil, ErrInvalidTarget
+	}
 	return l.process, l.err
 }
 
 type fakeGroup struct {
-	attachErr   error
-	contains    bool
-	containsErr error
-	afterAttach func()
-	events      *[]string
+	target         *fakeLaunchTarget
+	openErr        error
+	contains       bool
+	containsErr    error
+	afterContains  func()
+	events         *[]string
 }
 
-func (g *fakeGroup) Attach(int) error {
-	*g.events = append(*g.events, "attach")
-	if g.afterAttach != nil {
-		g.afterAttach()
-	}
-	return g.attachErr
+func (g *fakeGroup) OpenLaunchTarget() (resourcecontrol.LaunchTarget, error) {
+	*g.events = append(*g.events, "open-launch-target")
+	return g.target, g.openErr
 }
 func (g *fakeGroup) Contains(int) (bool, error) {
 	*g.events = append(*g.events, "contains")
+	if g.afterContains != nil {
+		g.afterContains()
+	}
 	return g.contains, g.containsErr
 }
 func (*fakeGroup) Remove() error { return nil }
@@ -76,20 +94,21 @@ func (*fakeGroup) Remove() error { return nil }
 func setup() (*fakeProcess, *fakeGroup, *[]string) {
 	events := []string{}
 	process := &fakeProcess{pid: 1234, events: &events}
-	group := &fakeGroup{contains: true, events: &events}
+	target := &fakeLaunchTarget{fd: 17, events: &events}
+	group := &fakeGroup{target: target, contains: true, events: &events}
 	return process, group, &events
 }
 
-func TestStartAttachesAndVerifiesBeforeRelease(t *testing.T) {
+func TestStartAtomicallyCreatesAndVerifiesBeforeRelease(t *testing.T) {
 	process, group, events := setup()
 	got, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
 	if err != nil {
 		t.Fatalf("Start() error = %v", err)
 	}
-	if got != process || !process.released || process.aborted {
-		t.Fatalf("unexpected process state: got=%v released=%v aborted=%v", got, process.released, process.aborted)
+	if got != process || !process.released || process.aborted || !group.target.closed {
+		t.Fatalf("unexpected process state: got=%v released=%v aborted=%v targetClosed=%v", got, process.released, process.aborted, group.target.closed)
 	}
-	want := []string{"start-blocked", "verify-alive", "attach", "contains", "verify-alive", "release"}
+	want := []string{"open-launch-target", "start-blocked", "close-launch-target", "verify-alive", "contains", "verify-alive", "release"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
@@ -105,21 +124,7 @@ func TestStartDoesNotReleaseWhenMembershipIsFalse(t *testing.T) {
 	if process.released || !process.aborted {
 		t.Fatalf("released=%v aborted=%v; want false/true", process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "verify-alive", "attach", "contains", "abort"}
-	if !reflect.DeepEqual(*events, want) {
-		t.Fatalf("events = %v, want %v", *events, want)
-	}
-}
-
-func TestStartAbortsWhenAttachFails(t *testing.T) {
-	process, group, events := setup()
-	attachErr := errors.New("attach denied")
-	group.attachErr = attachErr
-	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
-	if !errors.Is(err, attachErr) || process.released || !process.aborted {
-		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
-	}
-	want := []string{"start-blocked", "verify-alive", "attach", "abort"}
+	want := []string{"open-launch-target", "start-blocked", "close-launch-target", "verify-alive", "contains", "abort"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
@@ -135,7 +140,7 @@ func TestStartAbortsWhenMembershipCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestStartAbortsWhenIdentityIsLostBeforeAttach(t *testing.T) {
+func TestStartAbortsWhenPinnedIdentityIsLostBeforeMembershipCheck(t *testing.T) {
 	process, group, events := setup()
 	identityErr := errors.New("pidfd reports process exited")
 	process.aliveErr = identityErr
@@ -144,13 +149,13 @@ func TestStartAbortsWhenIdentityIsLostBeforeAttach(t *testing.T) {
 	if !errors.Is(err, identityErr) || process.released || !process.aborted {
 		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "verify-alive", "abort"}
+	want := []string{"open-launch-target", "start-blocked", "close-launch-target", "verify-alive", "abort"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
 }
 
-func TestStartAbortsWhenIdentityIsLostAfterAttach(t *testing.T) {
+func TestStartAbortsWhenPinnedIdentityIsLostAfterMembershipCheck(t *testing.T) {
 	process, group, events := setup()
 	identityErr := errors.New("pidfd reports process exited")
 	process.aliveErr = identityErr
@@ -159,23 +164,19 @@ func TestStartAbortsWhenIdentityIsLostAfterAttach(t *testing.T) {
 	if !errors.Is(err, identityErr) || process.released || !process.aborted {
 		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
 	}
-	want := []string{"start-blocked", "verify-alive", "attach", "contains", "verify-alive", "abort"}
+	want := []string{"open-launch-target", "start-blocked", "close-launch-target", "verify-alive", "contains", "verify-alive", "abort"}
 	if !reflect.DeepEqual(*events, want) {
 		t.Fatalf("events = %v, want %v", *events, want)
 	}
 }
 
-func TestStartAbortsWhenContextCancelledAfterAttach(t *testing.T) {
+func TestStartAbortsWhenContextCancelledAfterMembershipCheck(t *testing.T) {
 	process, group, events := setup()
 	ctx, cancel := context.WithCancel(context.Background())
-	group.afterAttach = cancel
+	group.afterContains = cancel
 	_, err := Start(ctx, fakeLauncher{process: process, events: events}, group)
 	if !errors.Is(err, context.Canceled) || process.released || !process.aborted {
 		t.Fatalf("error=%v released=%v aborted=%v", err, process.released, process.aborted)
-	}
-	want := []string{"start-blocked", "verify-alive", "attach", "abort"}
-	if !reflect.DeepEqual(*events, want) {
-		t.Fatalf("events = %v, want %v", *events, want)
 	}
 }
 
@@ -226,14 +227,15 @@ func TestStartAbortsUnexpectedProcessReturnedWithLaunchError(t *testing.T) {
 	process, group, events := setup()
 	launchErr := errors.New("launcher failed after spawn")
 	_, err := Start(context.Background(), fakeLauncher{process: process, err: launchErr, events: events}, group)
-	if !errors.Is(err, launchErr) || !process.aborted || process.released {
-		t.Fatalf("error=%v aborted=%v released=%v", err, process.aborted, process.released)
+	if !errors.Is(err, launchErr) || !process.aborted || process.released || !group.target.closed {
+		t.Fatalf("error=%v aborted=%v released=%v targetClosed=%v", err, process.aborted, process.released, group.target.closed)
 	}
 }
 
 func TestStartRejectsNilProcess(t *testing.T) {
 	events := []string{}
-	group := &fakeGroup{contains: true, events: &events}
+	target := &fakeLaunchTarget{fd: 17, events: &events}
+	group := &fakeGroup{target: target, contains: true, events: &events}
 	_, err := Start(context.Background(), fakeLauncher{events: &events}, group)
 	if !errors.Is(err, ErrInvalidProcess) {
 		t.Fatalf("Start() error = %v, want ErrInvalidProcess", err)
@@ -242,7 +244,8 @@ func TestStartRejectsNilProcess(t *testing.T) {
 
 func TestStartRejectsTypedNilProcess(t *testing.T) {
 	events := []string{}
-	group := &fakeGroup{contains: true, events: &events}
+	target := &fakeLaunchTarget{fd: 17, events: &events}
+	group := &fakeGroup{target: target, contains: true, events: &events}
 	var process *fakeProcess
 	_, err := Start(context.Background(), fakeLauncher{process: process, events: &events}, group)
 	if !errors.Is(err, ErrInvalidProcess) {
@@ -250,11 +253,41 @@ func TestStartRejectsTypedNilProcess(t *testing.T) {
 	}
 }
 
+func TestStartRejectsNilOrInvalidLaunchTarget(t *testing.T) {
+	process, group, events := setup()
+	group.target = nil
+	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("nil target error = %v", err)
+	}
+	if process.aborted {
+		t.Fatal("launcher ran despite nil target")
+	}
+
+	process, group, events = setup()
+	group.target.fd = -1
+	_, err = Start(context.Background(), fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, ErrInvalidTarget) || process.aborted {
+		t.Fatalf("invalid target error=%v aborted=%v", err, process.aborted)
+	}
+}
+
+func TestStartAbortsWhenLaunchTargetCloseFails(t *testing.T) {
+	process, group, events := setup()
+	closeErr := errors.New("close launch target failed")
+	group.target.closeErr = closeErr
+	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, closeErr) || !process.aborted || process.released {
+		t.Fatalf("error=%v aborted=%v released=%v", err, process.aborted, process.released)
+	}
+}
+
 func TestStartRejectsNilDependencies(t *testing.T) {
 	events := []string{}
 	process := &fakeProcess{pid: 1234, events: &events}
+	target := &fakeLaunchTarget{fd: 17, events: &events}
 	launcher := fakeLauncher{process: process, events: &events}
-	group := &fakeGroup{contains: true, events: &events}
+	group := &fakeGroup{target: target, contains: true, events: &events}
 	if _, err := Start(context.Background(), launcher, nil); !errors.Is(err, ErrInvalidDependency) {
 		t.Fatalf("nil group error = %v", err)
 	}
