@@ -21,6 +21,8 @@ type ModelInspector interface {
 
 // TemplateRenderer must render the exact inspected Ollama template semantics.
 // Implementations must fail closed for unsupported template functions or syntax.
+// Implementations must honor ctx cancellation and return promptly; Runtime.Close
+// waits for every in-flight Generate call to return before releasing transport.
 type TemplateRenderer interface {
 	Render(ctx context.Context, template string, input PromptInput) (string, error)
 }
