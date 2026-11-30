@@ -1,4 +1,5 @@
 GO ?= go
+TOKENIZER_JSON ?= .model-assets/qwen2.5-coder-1.5b/tokenizer.json
 
 .PHONY: test vet fmt-check model-smoke
 
@@ -13,4 +14,4 @@ fmt-check:
 	if [ -n "$$files" ]; then printf '%s\n' "$$files"; exit 1; fi
 
 model-smoke:
-	$(GO) run ./cmd/model-smoke
+	$(GO) run ./cmd/model-smoke -tokenizer-json "$(TOKENIZER_JSON)"
