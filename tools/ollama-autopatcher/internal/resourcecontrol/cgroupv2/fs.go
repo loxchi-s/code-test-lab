@@ -8,6 +8,7 @@ import (
 // FileSystem is injectable so adapter contract tests do not need a mounted
 // cgroup filesystem or mutate the host hierarchy.
 type FileSystem interface {
+	IsCgroup2(name string) (bool, error)
 	ReadFile(name string) ([]byte, error)
 	WriteFile(name string, data []byte, perm os.FileMode) error
 	Mkdir(name string, perm os.FileMode) error

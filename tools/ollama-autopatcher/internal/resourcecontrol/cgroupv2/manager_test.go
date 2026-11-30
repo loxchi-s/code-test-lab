@@ -16,6 +16,8 @@ type testFS struct {
 	root string
 }
 
+func (f testFS) IsCgroup2(string) (bool, error) { return true, nil }
+
 func (f testFS) Remove(name string) error {
 	if name == f.root || filepath.Dir(name) == f.root {
 		entries, err := os.ReadDir(name)

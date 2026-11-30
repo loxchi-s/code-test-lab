@@ -42,6 +42,13 @@ func New(root string, fs FileSystem) (*Manager, error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("%w: root is not a real directory", ErrUnsafePath)
 	}
+	isCgroup2, err := fs.IsCgroup2(root)
+	if err != nil {
+		return nil, fmt.Errorf("identify cgroup filesystem: %w", err)
+	}
+	if !isCgroup2 {
+		return nil, fmt.Errorf("%w: configured root is not a cgroup v2 mount", ErrUnavailable)
+	}
 	return &Manager{root: root, fs: fs}, nil
 }
 
