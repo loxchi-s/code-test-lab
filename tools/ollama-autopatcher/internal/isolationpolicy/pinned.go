@@ -45,6 +45,20 @@ func (p *PinnedPlan) Mounts() []PinnedMount {
 	return append([]PinnedMount(nil), p.mounts...)
 }
 
+// ExtraFiles returns borrowed file handles in the same order as Mounts. The
+// caller must not close them; the owning PinnedPlan controls their lifetime.
+// os/exec maps these files to child descriptors starting at 3.
+func (p *PinnedPlan) ExtraFiles() []*os.File {
+	if p == nil {
+		return nil
+	}
+	files := make([]*os.File, 0, len(p.mounts))
+	for _, mount := range p.mounts {
+		files = append(files, mount.file)
+	}
+	return files
+}
+
 // Close releases every pinned source descriptor.
 func (p *PinnedPlan) Close() error {
 	if p == nil {
