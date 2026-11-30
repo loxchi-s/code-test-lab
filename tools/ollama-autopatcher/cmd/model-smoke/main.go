@@ -15,6 +15,8 @@ import (
 )
 
 type report struct {
+	Status                string   `json:"status"`
+	Error                 string   `json:"error,omitempty"`
 	Model                 string   `json:"model"`
 	Estimator             string   `json:"estimator"`
 	EstimatedInputTokens  int      `json:"estimated_input_tokens"`
@@ -124,10 +126,30 @@ func main() {
 	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
 	wallDuration := time.Since(started)
 	if err != nil {
+		if result.PromptTokens > 0 || result.TotalDuration > 0 || result.DoneReason != "" {
+			incomplete := report{
+				Status: "incomplete", Error: err.Error(),
+				Model: result.Model, Estimator: budget.Estimator,
+				EstimatedInputTokens: budget.EstimatedInputTokens,
+				ActualPromptTokens: result.PromptTokens, MaxInputTokens: budget.MaxInputTokens,
+				GeneratedTokens: result.GeneratedTokens, NumCtx: budget.NumCtx, NumPredict: budget.NumPredict,
+				Attempts: 1, RetryCount: 0, StopSequences: config.Stop,
+				WallDurationMS: wallDuration.Milliseconds(),
+				TotalDurationMS: nsToMS(result.TotalDuration), LoadDurationMS: nsToMS(result.LoadDuration),
+				PromptEvalDurationMS: nsToMS(result.PromptEvalDuration), EvalDurationMS: nsToMS(result.EvalDuration),
+				PromptTokensPerSecond: rate(result.PromptTokens, result.PromptEvalDuration),
+				OutputTokensPerSecond: rate(result.GeneratedTokens, result.EvalDuration),
+				DoneReason: result.DoneReason,
+			}
+			if encodeErr := json.NewEncoder(os.Stdout).Encode(incomplete); encodeErr != nil {
+				fail("encode incomplete inference report: %v", encodeErr)
+			}
+		}
 		fail("single inference failed (no retry): %v", err)
 	}
 
 	out := report{
+		Status: "complete",
 		Model:                 result.Model,
 		Estimator:             budget.Estimator,
 		EstimatedInputTokens:  budget.EstimatedInputTokens,
