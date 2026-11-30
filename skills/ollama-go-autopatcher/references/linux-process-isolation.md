@@ -122,13 +122,30 @@ Any failure before `ReleaseStartBarrier` must prevent command execution. Any fai
 - Capability failures prove the command was never invoked.
 - CI records kernel, architecture, Bubblewrap version, cgroup controller availability, and test outcomes. A green unit-test job alone is not evidence that the runner host supports the security boundary.
 
+## Observed GitHub Actions runner evidence
+
+Observed on 2026-11-30 in workflow run [46334962719](https://github.com/loxchi-s/code-test-lab/actions/runs/46334962719), commit `35eb7c34e73239e5c7c54b4b6d607926c90a9425`:
+
+| Probe | Observed result | Interpretation |
+|---|---|---|
+| Kernel / architecture | Linux `7.0.0-1020-azure`, `x86_64` | Environment identified; this alone proves no isolation capability |
+| Unprivileged user namespace | `unshare -Ur true` unavailable | The direct unprivileged user-namespace probe failed |
+| Bubblewrap | `0.11.1`; namespace smoke test available | The tested Bubblewrap invocation worked; it does not establish the binary's privilege mode or prove the complete required mount profile |
+| cgroup v2 | Mounted; controllers include `cpu`, `memory`, `pids` | Controllers exist in the hierarchy |
+| Current cgroup directory | Not writable by the workflow user | A delegated writable subtree is not established |
+| Controller files | `cpu.max`, `memory.max`, `pids.max` present in the current cgroup | Presence does not grant permission to create a child cgroup or change limits |
+| seccomp | Actions include `kill_process`; current shell reports `Seccomp: 0` | Kernel support is exposed; no filter is active in the probed shell |
+
+The capability step is intentionally read-only and is only a preliminary report. It does not test privileged cgroup creation, cgroup delegation, effective limit read-back, the Bubblewrap executable's owner/mode, the complete namespace/mount profile, seccomp profile loading, the start barrier, or descendant cleanup. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
+
 ## Current gaps
 
-- Candidate staging still excludes only `.git`; secret exclusion/scanning is not implemented.
-- There is no capability probe.
-- There is no Bubblewrap adapter or seccomp profile.
-- There is no cgroup v2 adapter or delegated-resource verification.
+- Candidate staging now excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
+- The read-only Linux capability report exists in the Go workflow, but privileged/delegated cgroup capability and Bubblewrap privilege mode remain unverified.
+- There is no Bubblewrap adapter or reviewed seccomp profile.
+- There is no cgroup v2 adapter or verified delegated-resource management.
 - There is no process runner, bounded process-output collector, or descendant teardown implementation.
+- The current runner evidence does not yet satisfy the required isolation profile: unprivileged user-namespace creation failed, and the workflow user's current cgroup directory is not writable. The Bubblewrap smoke test result does not resolve either gap.
 - No untrusted repository command may run until all acceptance criteria are implemented and exercised on the actual Linux execution host.
 
 ## References
