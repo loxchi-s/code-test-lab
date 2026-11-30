@@ -330,6 +330,7 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "MAX_DIFF_BYTES = 49_152" in script_content
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
+    assert "docs/ollama-local-architecture-review.md" not in workflow_content
     assert '"num_ctx": 4096' in script_content
     assert '"num_predict": 1024' in script_content
     assert '"num_thread": 4' in script_content
