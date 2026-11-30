@@ -48,6 +48,9 @@ func runSeccompKernelHelper(t *testing.T) {
 		t.Fatalf("compile filter: %v", err)
 	}
 	if err := installKernelFilter(program); err != nil {
+		if os.Getenv("CI") == "true" {
+			t.Fatalf("seccomp filter installation is required in CI: %v", err)
+		}
 		fmt.Printf("SECCOMP_KERNEL_SKIP: filter installation unavailable: %v\n", err)
 		t.Skip("filter installation unavailable")
 	}
