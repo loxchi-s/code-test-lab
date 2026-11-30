@@ -34,27 +34,19 @@ def _validate_report(report: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(findings, list):
         raise ValueError("Report findings must be a list")
     assessments = report.get("assessments")
-    if not isinstance(assessments, list) or len(assessments) != len(CATEGORIES):
-        raise ValueError("Report must include all five architecture category assessments")
-    assessed_categories: set[str] = set()
-    for assessment in assessments:
+    if not isinstance(assessments, dict) or set(assessments) != CATEGORIES:
+        raise ValueError("Report must include exactly the five architecture category keys")
+    for category, assessment in assessments.items():
         if (
             not isinstance(assessment, dict)
-            or set(assessment) != {"category", "status", "summary"}
-            or not isinstance(assessment.get("category"), str)
-            or assessment["category"] not in CATEGORIES
+            or set(assessment) != {"status", "summary"}
             or not isinstance(assessment.get("status"), str)
             or assessment["status"] not in ASSESSMENT_STATUSES
             or not isinstance(assessment.get("summary"), str)
             or not assessment["summary"].strip()
             or len(assessment["summary"]) > 300
         ):
-            raise ValueError("Report contains an invalid category assessment")
-        if assessment["category"] in assessed_categories:
-            raise ValueError("Report contains a duplicate architecture category assessment")
-        assessed_categories.add(assessment["category"])
-    if assessed_categories != CATEGORIES:
-        raise ValueError("Report does not cover all five architecture categories")
+            raise ValueError(f"Report contains an invalid assessment for {category}")
     if isinstance(rejected, bool) or not isinstance(rejected, int) or rejected < 0:
         raise ValueError("Rejected finding count must be a non-negative integer")
     for finding in findings:
@@ -131,13 +123,13 @@ def render_markdown(report: dict[str, Any]) -> str:
         "|---|---|---|",
         *[
             "| "
-            + _escape(item["category"])
+            + _escape(category)
             + " | "
             + _escape(item["status"])
             + " | "
             + _escape(item["summary"])
             + " |"
-            for item in sorted(report["assessments"], key=lambda item: item["category"])
+            for category, item in sorted(report["assessments"].items())
         ],
         "",
         "> Coverage is self-reported by the model and is not independently verified. "
