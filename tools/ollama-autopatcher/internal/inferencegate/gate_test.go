@@ -6,12 +6,11 @@ import (
 	"testing"
 	"strings"
 
-	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
 )
 
 type fakeInspector struct {
-	model ollama.ModelInfo
+	model ModelSnapshot
 	err   error
 	calls int
 }
@@ -48,7 +47,7 @@ func (f *fakeEstimator) EstimateTokens(string) (int, error) {
 func (f *fakeEstimator) Name() string { return "fake-model-bound-estimator" }
 
 type fakeGenerator struct {
-	response ollama.Response
+	response GenerationResult
 	err      error
 	calls    int
 	budget   promptbudget.Result
