@@ -166,6 +166,13 @@ func TestStageAppliesCandidateBeforeRestoringReadOnlyDirectoryMode(t *testing.T)
 	if dirInfo.Mode().Perm() != 0555 {
 		t.Fatalf("staged directory permissions = %o, want 555", dirInfo.Mode().Perm())
 	}
+	stagedRoot := workspace.Path()
+	if err := workspace.Close(); err != nil {
+		t.Fatalf("cleanup of read-only staged tree failed: %v", err)
+	}
+	if _, err := os.Stat(stagedRoot); !os.IsNotExist(err) {
+		t.Fatalf("staged tree still exists after cleanup: %v", err)
+	}
 }
 
 func TestStageRejectsSymlinks(t *testing.T) {
