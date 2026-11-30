@@ -74,12 +74,16 @@ type fakeGroup struct {
 	openErr        error
 	contains       bool
 	containsErr    error
+	afterOpen      func()
 	afterContains  func()
 	events         *[]string
 }
 
 func (g *fakeGroup) OpenLaunchTarget() (resourcecontrol.LaunchTarget, error) {
 	*g.events = append(*g.events, "open-launch-target")
+	if g.afterOpen != nil {
+		g.afterOpen()
+	}
 	return g.target, g.openErr
 }
 func (g *fakeGroup) Contains(int) (bool, error) {
@@ -207,6 +211,23 @@ func TestStartRejectsInvalidPIDAndAborts(t *testing.T) {
 	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
 	if !errors.Is(err, ErrInvalidProcess) || !process.aborted || process.released {
 		t.Fatalf("error=%v aborted=%v released=%v", err, process.aborted, process.released)
+	}
+}
+
+func TestStartClosesLaunchTargetWhenContextCancelledAfterOpen(t *testing.T) {
+	process, group, events := setup()
+	ctx, cancel := context.WithCancel(context.Background())
+	group.afterOpen = cancel
+	_, err := Start(ctx, fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Start() error = %v, want context.Canceled", err)
+	}
+	if !group.target.closed || process.aborted || process.released {
+		t.Fatalf("targetClosed=%v aborted=%v released=%v", group.target.closed, process.aborted, process.released)
+	}
+	want := []string{"open-launch-target", "close-launch-target"}
+	if !reflect.DeepEqual(*events, want) {
+		t.Fatalf("events = %v, want %v", *events, want)
 	}
 }
 
