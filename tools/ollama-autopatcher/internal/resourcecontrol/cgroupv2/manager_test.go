@@ -179,6 +179,10 @@ type faultFS struct {
 	FileSystem
 	writePath    string
 	writeErr     error
+	readPath     string
+	readErr      error
+	statPath     string
+	statErr      error
 	mismatchPath string
 	removeErr    error
 }
@@ -191,10 +195,20 @@ func (f faultFS) WriteControl(name string, data []byte) error {
 }
 
 func (f faultFS) ReadFile(name string) ([]byte, error) {
+	if f.readPath != "" && strings.HasSuffix(name, f.readPath) {
+		return nil, f.readErr
+	}
 	if f.mismatchPath != "" && strings.HasSuffix(name, f.mismatchPath) {
 		return []byte("unexpected"), nil
 	}
 	return f.FileSystem.ReadFile(name)
+}
+
+func (f faultFS) Lstat(name string) (os.FileInfo, error) {
+	if f.statPath != "" && strings.HasSuffix(name, f.statPath) {
+		return nil, f.statErr
+	}
+	return f.FileSystem.Lstat(name)
 }
 
 func (f faultFS) Remove(name string) error {
@@ -202,6 +216,44 @@ func (f faultFS) Remove(name string) error {
 		return f.removeErr
 	}
 	return f.FileSystem.Remove(name)
+}
+
+func TestCreatePreservesControllerReadError(t *testing.T) {
+	root, _ := fixture(t)
+	readErr := errors.New("controller read failed")
+	m, err := New(root, faultFS{
+		FileSystem: testFS{FileSystem: osFileSystem{}, root: root},
+		readPath:   "cgroup.controllers",
+		readErr:    readErr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(context.Background(), "job-controller-read-fail", validLimits())
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, readErr) {
+		t.Fatalf("Create() error = %v, want ErrUnavailable and underlying read error", err)
+	}
+}
+
+func TestCreatePreservesControlFileStatError(t *testing.T) {
+	root, _ := fixture(t)
+	statErr := errors.New("control file stat failed")
+	base := materializingFS{FileSystem: testFS{FileSystem: osFileSystem{}, root: root}, root: root}
+	m, err := New(root, faultFS{
+		FileSystem: base,
+		statPath:   "memory.max",
+		statErr:    statErr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(context.Background(), "job-control-stat-fail", validLimits())
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, statErr) {
+		t.Fatalf("Create() error = %v, want ErrUnavailable and underlying stat error", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(root, "job-control-stat-fail")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("failed group remains after rollback: %v", statErr)
+	}
 }
 
 func TestNewRejectsNonCgroupFilesystem(t *testing.T) {
