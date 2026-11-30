@@ -52,7 +52,8 @@ func NewClient(endpoint string, timeout time.Duration) (*Client, error) {
 		return nil, fmt.Errorf("parse Ollama endpoint: %w", err)
 	}
 	if parsed.Scheme != "http" || parsed.User != nil || parsed.RawQuery != "" ||
-		parsed.Fragment != "" || parsed.Opaque != "" || (parsed.Path != "" && parsed.Path != "/") {
+		parsed.Fragment != "" || parsed.Opaque != "" || parsed.ForceQuery || strings.HasSuffix(parsed.Host, ":") ||
+		(parsed.Path != "" && parsed.Path != "/") {
 		return nil, fmt.Errorf("Ollama endpoint must be a plain loopback HTTP URL")
 	}
 	host := parsed.Hostname()
@@ -104,6 +105,9 @@ func NewClient(endpoint string, timeout time.Duration) (*Client, error) {
 
 // Close releases idle connections owned by this client.
 func (c *Client) Close() {
+	if c == nil || c.http == nil {
+		return
+	}
 	c.http.CloseIdleConnections()
 }
 
@@ -201,7 +205,7 @@ func validateBudget(prompt promptbudget.Result) error {
 	if prompt.Prompt == "" || len(prompt.Prompt) > maxPromptBytes || !utf8.ValidString(prompt.Prompt) {
 		return fmt.Errorf("prompt is empty, oversized, or invalid UTF-8")
 	}
-	if prompt.Estimator == "" || prompt.EstimatedInputTokens < 1 ||
+	if !prompt.Verified() || prompt.Estimator == "" || prompt.EstimatedInputTokens < 1 ||
 		prompt.NumCtx < 1 || prompt.NumCtx > maxContextSize ||
 		prompt.NumPredict < 1 || prompt.NumPredict >= prompt.NumCtx ||
 		prompt.SafetyReserve < 0 || prompt.SafetyReserve >= prompt.NumCtx-prompt.NumPredict {
