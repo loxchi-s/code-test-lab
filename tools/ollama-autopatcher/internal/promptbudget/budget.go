@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -64,6 +65,16 @@ func resultSeal(r Result) [32]byte {
 	return sha256.Sum256(payload)
 }
 
+func isNilEstimator(estimator TokenEstimator) bool {
+	value := reflect.ValueOf(estimator)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
+}
+
 // Build rejects prompts that cannot be safely budgeted. It never truncates,
 // summarizes, or drops prompt content.
 func Build(prompt string, config Config, estimator TokenEstimator) (Result, error) {
@@ -80,7 +91,7 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 		config.SafetyReserve < 0 || config.SafetyReserve >= config.NumCtx-config.NumPredict {
 		return Result{}, fmt.Errorf("invalid output or safety reserve for context size")
 	}
-	if estimator == nil {
+	if estimator == nil || isNilEstimator(estimator) {
 		return Result{}, ErrEstimatorUnavailable
 	}
 	estimatorName := strings.TrimSpace(estimator.Name())
