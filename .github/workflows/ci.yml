@@ -441,7 +441,7 @@ jobs:
 
           path = Path(sys.argv[1])
           report = json.loads(path.read_text(encoding="utf-8"))
-          assert report["schema_version"] == 2
+          assert report["schema_version"] == 3
           assert report["model"] == "qwen2.5-coder:1.5b"
           assert report["review_type"] == "experimental_non_blocking"
           assert isinstance(report["findings"], list)
