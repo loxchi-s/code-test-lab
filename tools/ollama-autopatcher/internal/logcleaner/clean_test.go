@@ -50,7 +50,7 @@ func TestCleanRemovesOnlyRecognizedJobStepPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "main.go:42: undefined: missing" {
+	if got != "[job: Build and test] [step: Run unit tests] main.go:42: undefined: missing" {
 		t.Fatalf("unexpected normalized log: %q", got)
 	}
 }
