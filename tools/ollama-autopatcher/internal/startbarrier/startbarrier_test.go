@@ -214,6 +214,23 @@ func TestStartRejectsInvalidPIDAndAborts(t *testing.T) {
 	}
 }
 
+func TestStartClosesPartialLaunchTargetWhenOpenFails(t *testing.T) {
+	process, group, events := setup()
+	openErr := errors.New("open target failed")
+	group.openErr = openErr
+	_, err := Start(context.Background(), fakeLauncher{process: process, events: events}, group)
+	if !errors.Is(err, openErr) {
+		t.Fatalf("Start() error = %v, want open error", err)
+	}
+	if !group.target.closed || process.aborted || process.released {
+		t.Fatalf("targetClosed=%v aborted=%v released=%v", group.target.closed, process.aborted, process.released)
+	}
+	want := []string{"open-launch-target", "close-launch-target"}
+	if !reflect.DeepEqual(*events, want) {
+		t.Fatalf("events = %v, want %v", *events, want)
+	}
+}
+
 func TestStartClosesLaunchTargetWhenContextCancelledAfterOpen(t *testing.T) {
 	process, group, events := setup()
 	ctx, cancel := context.WithCancel(context.Background())
