@@ -345,7 +345,10 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert '"prompt_eval_count"' in script_content
     assert '"eval_duration"' in script_content
     assert '"type": "object"' in script_content
-    assert '"maxItems": 5' not in script_content
+    assessment_schema = MODULE.JSON_SCHEMA["properties"]["assessments"]
+    assert assessment_schema["type"] == "object"
+    assert assessment_schema["additionalProperties"] is False
+    assert "maxItems" not in assessment_schema
     assert '"rationale": {"type": "string", "maxLength": 400}' in script_content
     assert "timeout=600" in script_content
     ci_workflow = SCRIPT.parents[1] / ".github" / "workflows" / "ci.yml"
