@@ -10,7 +10,7 @@ This is an opt-in, manually dispatched experiment. It is not a required check an
 - Installs Ollama and downloads the selected model for each run; model caching is intentionally not configured yet.
 - Runs inference against the local Ollama HTTP endpoint only.
 - Defaults to `qwen2.5-coder:1.5b`; the model input is restricted to a conservative tag character set.
-- Reviews a bounded Git diff (maximum 48 KiB); JSON is the canonical machine-readable report, with Markdown and SARIF sidecar reports in the seven-day Actions artifact.
+- Reviews a bounded Git diff (maximum 48 KiB); JSON is the canonical machine-readable report, with Markdown and SARIF sidecar reports in the seven-day Actions artifact. Each inference attempt records Ollama prompt/evaluation token counts and duration metrics when supplied by the runtime.
 - Has a 25-minute job timeout and no repository write permissions.
 - Does not execute code from the reviewed diff, post comments, change files, commit, push, or merge.
 
@@ -24,7 +24,7 @@ The model is asked to inspect five dimensions:
 4. Cohesion
 5. Testability
 
-The structured response must include exactly one model-declared assessment for each dimension. Each assessment reports either `candidate_reported` or `no_candidate`, with a bounded summary. The validator rejects missing, duplicate, or malformed assessments. The status is not cross-checked against retained candidates: a model may report a candidate that is later rejected by source-location validation. This keeps model-declared coverage separate from location-validation outcomes. It checks response completeness only. It cannot prove that the model actually inspected the dimension or that a `no_candidate` assessment is correct. Coverage is therefore labeled model-declared and unverified, never as a completed independent architecture check.
+The structured response must include an `assessments` JSON object with exactly five fixed keys: `modularity`, `boundaries`, `coupling`, `cohesion`, and `testability`. Each key maps to an object containing `status` (`candidate_reported` or `no_candidate`) and a bounded `summary`. The JSON Schema requires all five keys and rejects additional keys, so duplicate categories cannot be represented as separate array entries. The JSON parser also rejects duplicate object keys instead of silently accepting the last value. If structured output is malformed, inference is retried at most once; a second invalid response fails closed. Token counts and inference durations are recorded separately for each attempt. The status is not cross-checked against retained candidates: a model may report a candidate that is later rejected by source-location validation. This keeps model-declared coverage separate from location-validation outcomes. It checks response completeness only. It cannot prove that the model actually inspected the dimension or that a `no_candidate` assessment is correct. Coverage is therefore labeled model-declared and unverified, never as a completed independent architecture check.
 
 A model candidate must include severity, category, title, changed file, positive line number, rationale, and recommendation. The validator rejects unknown categories, invalid severities, invalid line references, and references to files outside the changed-file set. It attaches the exact added source line as a location anchor rather than trusting model-generated quotations. This proves only source-location provenance; it does not prove that the rationale, recommendation, category, or severity is correct. Every candidate is unverified and requires human assessment.
 
@@ -67,7 +67,7 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 
 ## Report formats
 
-- JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, source-line-anchored model candidates, and rejected-candidate count.
+- JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, fixed-key category assessments, source-line-anchored model candidates, rejected-candidate count, and per-attempt inference token/latency metrics.
 - Markdown is the human-readable review summary and is also published to the Actions job summary.
 - SARIF 2.1.0 is a static-analysis interchange format suitable for compatible code-scanning tools. This workflow currently stores SARIF as an artifact; it does not upload it to GitHub Code Scanning.
 - Markdown always marks the report as requiring human review and labels model severity as unverified. It also renders all five model-declared category assessments, explicitly warning that coverage is self-reported. SARIF emits candidates at `note` level and preserves the model-assigned severity only as metadata, preventing unverified Critical/High claims from becoming scanner errors. Rejected candidates are excluded and categorized.
