@@ -36,11 +36,17 @@ inference must remain disabled. Unit tests are included beside each package,
 and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, stale-source
-revalidation, staged file writes, isolated verification, evidence persistence,
-and publication adapters remain unimplemented. The current validator never
-writes files or runs commands. The Ollama adapter rejects inference unless a
-budgeted prompt with tokenizer provenance is supplied. Do
+This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, filesystem-level
+source re-read/revalidation, staged file writes, isolated verification,
+evidence persistence, and publication adapters remain unimplemented. The core
+already detects stale in-memory source snapshots by SHA-256; the missing part is
+a safe adapter that re-reads the workspace before staging. The current validator never
+writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
+prompt-budget constructor is supplied; the result is sealed against accidental
+field mutation. This provenance seal does not make an untrusted estimator
+reliable. No production tokenizer is included, so the caller must not enable
+inference. Do not assume `/api/tokenize` exists in a stable Ollama release: the
+upstream endpoint proposal remains open at the time this skill was reviewed. Do
 not describe the current core as end-to-end or verified until the workflow
 results are available.
 
