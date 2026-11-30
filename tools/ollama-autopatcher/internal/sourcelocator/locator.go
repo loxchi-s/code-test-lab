@@ -98,7 +98,11 @@ func ExtractWindow(root, diagnostic string, radius int) (Window, error) {
 	if err != nil {
 		return Window{}, fmt.Errorf("read source: %w", err)
 	}
-	lines := strings.Split(strings.ReplaceAll(string(content), "\r\n", "\n"), "\n")
+	normalized := strings.ReplaceAll(string(content), "\r\n", "\n")
+	lines := strings.Split(normalized, "\n")
+	if strings.HasSuffix(normalized, "\n") {
+		lines = lines[:len(lines)-1]
+	}
 	if location.Line > len(lines) {
 		return Window{}, fmt.Errorf("source line %d exceeds file length %d", location.Line, len(lines))
 	}
