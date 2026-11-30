@@ -460,6 +460,22 @@ jobs:
               and 0 < len(item["summary"]) <= 300
               for item in assessments.values()
           )
+          metrics = report["inference_metrics"]
+          assert isinstance(metrics, dict)
+          assert metrics["attempts"] in {1, 2}
+          assert metrics["retry_count"] == metrics["attempts"] - 1
+          assert len(metrics["calls"]) == metrics["attempts"]
+          metric_names = {
+              "prompt_eval_count", "eval_count", "total_duration",
+              "prompt_eval_duration", "eval_duration",
+          }
+          assert all(
+              isinstance(call, dict)
+              and set(call) == metric_names
+              and all(value is None or (type(value) is int and value >= 0)
+                      for value in call.values())
+              for call in metrics["calls"]
+          )
           assert isinstance(report["rejected_findings"], int)
           assert 0 <= report["rejected_findings"] <= 100
           assert isinstance(report["rejection_reasons"], dict)
