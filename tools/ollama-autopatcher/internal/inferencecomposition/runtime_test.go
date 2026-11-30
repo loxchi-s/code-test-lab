@@ -12,6 +12,7 @@ import (
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/inferencegate"
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/modeltokenizer"
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
 )
 
 type nilRenderer struct{}
