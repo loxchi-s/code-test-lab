@@ -173,7 +173,11 @@ func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(tc.response)
+				response := tc.response
+			if response.Model == "" {
+				response.Model = "model:latest"
+			}
+			_ = json.NewEncoder(w).Encode(response)
 			}))
 			defer server.Close()
 			client, err := NewClient(server.URL, 5*time.Second)
