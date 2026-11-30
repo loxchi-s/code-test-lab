@@ -68,3 +68,28 @@ func runSeccompKernelHelper(t *testing.T) {
 		t.Fatalf("clone(CLONE_NEWUSER, invalid stack) errno = %v; expected seccomp EPERM", errno)
 	}
 
+	fmt.Println("SECCOMP_KERNEL_OK")
+}
+
+func installKernelFilter(program []byte) error {
+	if len(program) == 0 || len(program)%8 != 0 || len(program)/8 > 65535 {
+		return ErrInvalidProgram
+	}
+	type sockFprog struct {
+		length uint16
+		filter uintptr
+	}
+	fprog := sockFprog{length: uint16(len(program) / 8), filter: uintptr(unsafe.Pointer(&program[0]))}
+	_, _, errno := syscall.Syscall(syscall.SYS_PRCTL, 38, 1, 0)
+	if errno != 0 {
+		runtime.KeepAlive(program)
+		return errno
+	}
+	_, _, errno = syscall.Syscall(syscall.SYS_PRCTL, 22, 2, uintptr(unsafe.Pointer(&fprog)))
+	runtime.KeepAlive(program)
+	runtime.KeepAlive(fprog)
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
