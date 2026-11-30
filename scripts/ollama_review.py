@@ -16,7 +16,6 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 MAX_DIFF_BYTES = 49_152
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_FINDINGS = 5
-MAX_RETRIES = 0
 FINDING_TEXT_LIMITS = {"title": 120, "file": 500, "rationale": 400, "recommendation": 400}
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
 SEVERITIES = {"critical", "high", "medium", "low", "info"}
@@ -245,93 +244,74 @@ def request_review(
     model: str,
     prompt: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run exactly one inference; reject invalid output without retrying."""
     local_host = validate_local_host(host)
-    metrics: dict[str, Any] = {"attempts": 0, "retry_count": 0, "calls": []}
+    metrics: dict[str, Any] = {"attempts": 1, "retry_count": 0, "calls": []}
     opener = build_opener(ProxyHandler({}), RejectRedirectHandler())
-    retry_reason = ""
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        "format": JSON_SCHEMA,
+        "options": {
+            "temperature": 0.1,
+            "top_p": 0.3,
+            "top_k": 15,
+            "repeat_penalty": 1.1,
+            "repeat_last_n": 64,
+            "num_ctx": 16384,
+            "num_predict": 768,
+            "num_thread": 4,
+            "stop": ["<|im_end|>"],
+        },
+    }
+    request = Request(
+        f"{local_host}/api/generate",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with opener.open(request, timeout=600) as response:
+        body = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise ValueError("Ollama response exceeds the 1 MiB limit")
 
-    for attempt in range(MAX_RETRIES + 1):
-        current_prompt = prompt
-        if attempt:
-            current_prompt += (
-                "\n\nCORRECTION REQUIRED: The previous structured response was rejected: "
-                + retry_reason
-                + ". Return a corrected JSON object matching the schema exactly. "
-                "The assessments value must be an object with exactly the five category keys; "
-                "do not return an array."
-            )
-        payload = {
-            "model": model,
-            "prompt": current_prompt,
-            "stream": False,
-            "format": JSON_SCHEMA,
-            "options": {
-                "temperature": 0.1,
-                "top_p": 0.3,
-                "top_k": 15,
-                "repeat_penalty": 1.1,
-                "repeat_last_n": 64,
-                "num_ctx": 16384,
-                "num_predict": 768,
-                "num_thread": 4,
-                "stop": ["<|im_end|>"],
-            },
+    call_metrics: dict[str, int | None] = {
+        "prompt_eval_count": None,
+        "eval_count": None,
+        "total_duration": None,
+        "prompt_eval_duration": None,
+        "eval_duration": None,
+    }
+    try:
+        envelope = json.loads(body, object_pairs_hook=_unique_json_object)
+        if not isinstance(envelope, dict):
+            raise ValueError("Ollama returned an invalid response envelope")
+        call_metrics = {
+            key: _optional_nonnegative_int(envelope.get(key))
+            for key in call_metrics
         }
-        request = Request(
-            f"{local_host}/api/generate",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        if not isinstance(envelope.get("response"), str):
+            raise ValueError("Ollama returned an invalid response envelope")
+        if envelope.get("done") is False or envelope.get("done_reason") == "length":
+            raise ValueError("Ollama response reached the generation limit before completion")
+        result = json.loads(
+            envelope["response"],
+            object_pairs_hook=_unique_json_object,
         )
-        with opener.open(request, timeout=600) as response:
-            body = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(body) > MAX_RESPONSE_BYTES:
-            raise ValueError("Ollama response exceeds the 1 MiB limit")
-
-        call_metrics: dict[str, int | None] = {
-            "prompt_eval_count": None,
-            "eval_count": None,
-            "total_duration": None,
-            "prompt_eval_duration": None,
-            "eval_duration": None,
-        }
-        try:
-            envelope = json.loads(body, object_pairs_hook=_unique_json_object)
-            if not isinstance(envelope, dict):
-                raise ValueError("Ollama returned an invalid response envelope")
-            call_metrics = {
-                key: _optional_nonnegative_int(envelope.get(key))
-                for key in call_metrics
-            }
-            if not isinstance(envelope.get("response"), str):
-                raise ValueError("Ollama returned an invalid response envelope")
-            if envelope.get("done") is False or envelope.get("done_reason") == "length":
-                raise ValueError("Ollama response reached the generation limit before completion")
-            result = json.loads(
-                envelope["response"],
-                object_pairs_hook=_unique_json_object,
-            )
-            if not isinstance(result, dict) or set(result) != {"findings", "assessments"}:
-                raise ValueError("Model output does not match the review schema")
-            if not isinstance(result["findings"], list):
-                raise ValueError("Model findings must be an array")
-            if len(result["findings"]) > MAX_FINDINGS:
-                raise ValueError(f"Review returned more than {MAX_FINDINGS} findings")
-            validate_assessments(result["assessments"])
-        except ValueError as exc:
-            metrics["attempts"] = attempt + 1
-            metrics["calls"].append(call_metrics)
-            if attempt >= MAX_RETRIES:
-                raise ValueError(f"Model output remained invalid after {attempt + 1} attempts: {exc}") from exc
-            metrics["retry_count"] = 1
-            retry_reason = str(exc)
-            continue
-
-        metrics["attempts"] = attempt + 1
+        if not isinstance(result, dict) or set(result) != {"findings", "assessments"}:
+            raise ValueError("Model output does not match the review schema")
+        if not isinstance(result["findings"], list):
+            raise ValueError("Model findings must be an array")
+        if len(result["findings"]) > MAX_FINDINGS:
+            raise ValueError(f"Review returned more than {MAX_FINDINGS} findings")
+        validate_assessments(result["assessments"])
+    except ValueError as exc:
         metrics["calls"].append(call_metrics)
-        return result, metrics
+        raise ValueError(f"Model output is invalid after one attempt: {exc}") from exc
 
-    raise ValueError("Model review failed without a valid response")
+    metrics["calls"].append(call_metrics)
+    return result, metrics
 
 
 def validate_findings(
