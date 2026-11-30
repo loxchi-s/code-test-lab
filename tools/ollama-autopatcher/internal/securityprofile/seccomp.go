@@ -25,11 +25,11 @@ const (
 	bpfJSETK  uint16 = 0x45
 	bpfRETK   uint16 = 0x06
 
-	seccompDataNR    uint32 = 0
-	seccompDataArch  uint32 = 4
-	seccompDataArg0  uint32 = 16
+	seccompDataNR       uint32 = 0
+	seccompDataArch     uint32 = 4
+	seccompDataArg0     uint32 = 16
 	cloneNamespaceFlags uint32 = 0x7e020080
-	linuxENOSYS uint32 = 38
+	linuxENOSYS         uint32 = 38
 
 	seccompRetKillProcess uint32 = 0x80000000
 	seccompRetErrno       uint32 = 0x00050000
