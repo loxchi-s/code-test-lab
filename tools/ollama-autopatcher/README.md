@@ -20,7 +20,7 @@ go vet ./...
 gofmt -d ./internal
 ```
 
-A non-empty `gofmt -d` result means formatting is not clean.
+A non-empty `gofmt -d` result means formatting is not clean. The workflow can be run automatically on matching pushes/PRs or manually from the GitHub Actions tab using `workflow_dispatch`.
 
 ## Explicitly not implemented
 
