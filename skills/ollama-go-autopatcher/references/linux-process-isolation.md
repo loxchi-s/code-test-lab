@@ -34,6 +34,17 @@ The generated prefix always requests user, PID, IPC, UTS, and network namespaces
 
 The builder returns only a prefix. It does not select or append the command, verify the Bubblewrap binary/version, load seccomp, set resource limits, establish the start barrier, launch a process, or clean up descendants. A future launcher must append only a trusted absolute executable after `--`, preserve the pinned descriptor lifetime, verify the required Bubblewrap feature version, and fail closed if any preflight is unavailable.
 
+## Latest CI runner capability evidence
+
+The Linux capability probe in GitHub Actions run `46351263103` reported:
+- Kernel `Linux 7.0.0-1020-azure`, architecture `x86_64`.
+- Bubblewrap `0.11.1`; `--block-fd`, `--seccomp`, and the namespace smoke test were reported available.
+- Unprivileged user namespaces were unavailable.
+- cgroup v2 was mounted, but the runner's current cgroup directory was not writable, `cgroup.subtree_control` was empty, and delegated child `cpu`, `memory`, and `pids` controller files were unavailable.
+- Seccomp actions were available, but the probe process itself reported `Seccomp: 0`.
+
+This establishes the presence of Bubblewrap and seccomp kernel support only. It does not establish that the required user namespace or delegated cgroup resource controls can be used. The runner therefore remains ineligible for process-runner execution. Do not weaken the policy or silently fall back when these capabilities are unavailable.
+
 ## Pinned filesystem sources
 
 `OpenPinnedSources` first validates the typed plan, then opens each runtime and workspace directory by walking from `/` with directory file descriptors and `openat(O_NOFOLLOW)` for every component. Symlink components and non-directory sources fail closed. The returned `PinnedPlan` owns the descriptors and must remain open until a future launcher has completed its mount setup; `Close` releases them idempotently.
