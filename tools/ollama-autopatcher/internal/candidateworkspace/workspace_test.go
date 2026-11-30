@@ -138,6 +138,7 @@ func TestStageAppliesCandidateBeforeRestoringReadOnlyDirectoryMode(t *testing.T)
 	if err := os.Chmod(targetDir, 0555); err != nil {
 		t.Fatal(err)
 	}
+	defer os.Chmod(targetDir, 0700)
 	candidate, err := patchvalidator.BuildCandidate("old source", patchvalidator.Patch{
 		Old: "old", New: "new",
 	})
