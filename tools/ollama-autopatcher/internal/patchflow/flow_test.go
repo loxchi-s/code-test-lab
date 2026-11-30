@@ -89,6 +89,16 @@ func TestBuildCandidateRejectsNilReader(t *testing.T) {
 	}
 }
 
+func TestBuildCandidateRejectsTypedNilReader(t *testing.T) {
+	var reader *fakeSourceReader
+	_, err := BuildCandidate(reader, "/workspace", SourceSnapshot{
+		Path: "file.go", SHA256: strings.Repeat("0", 64),
+	}, patchvalidator.Patch{Old: "a", New: "b"})
+	if err == nil {
+		t.Fatal("expected typed-nil reader to be rejected")
+	}
+}
+
 func TestBuildCandidateRejectsAmbiguousPatch(t *testing.T) {
 	source := []byte("old\nold\n")
 	reader := &fakeSourceReader{content: source}
