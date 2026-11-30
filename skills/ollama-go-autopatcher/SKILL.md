@@ -26,22 +26,17 @@ run commands, access credentials, or publish a branch.
 The initial Go core lives in `tools/ollama-autopatcher/` as a standalone
 standard-library-only module. Current packages cover bounded log cleanup,
 coarse deterministic error classification/fingerprinting, Go/Python
-source-location parsing with workspace containment checks, strict `<old>/<new>`
+source-location parsing with workspace containment checks, full-file SHA-256
+snapshots and filesystem stale-snapshot revalidation, strict `<old>/<new>`
 envelope parsing, in-memory unique-match candidate generation with SHA-256
-hashes, stale-snapshot validation, a fail-closed prompt budget package, and a
-loopback-only Ollama `/api/generate` adapter with bounded I/O and token-usage
-checks. The prompt budget package requires a conservative model-compatible
+hashes, a fail-closed prompt budget package, and a loopback-only Ollama
+`/api/generate` adapter with bounded I/O and token-usage checks. The prompt budget package requires a conservative model-compatible
 token estimator; no production tokenizer adapter is implemented yet, so
 inference must remain disabled. Unit tests are included beside each package,
 and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, filesystem-level
-source re-read/revalidation, staged file writes, isolated verification,
-evidence persistence, and publication adapters remain unimplemented. The core
-already detects stale in-memory source snapshots by SHA-256; the missing part is
-a safe adapter that re-reads the workspace before staging. The current validator never
-writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
+This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, orchestration that guarantees filesystem revalidation before candidate use, staged file writes, isolated verification, evidence persistence, and publication adapters remain unimplemented. `sourcelocator.RevalidateSnapshot` now re-reads a bounded workspace file through `os.Root` and compares its full-file SHA-256 with the hash captured by `ExtractWindow`. The helper is not yet wired into an end-to-end orchestrator. The current validator never writes files or runs commands. The Ollama adapter rejects inference unless a budget result created by the
 prompt-budget constructor is supplied; the result is sealed against accidental
 field mutation. This provenance seal does not make an untrusted estimator
 reliable. No production tokenizer is included, so the caller must not enable
@@ -100,7 +95,8 @@ Rules:
    is not proof that the same fix applies.
 4. **Source location (Go / CPU):** parse Go and Python diagnostics. Resolve
    paths against an explicit workspace root, reject traversal and symlink
-   escapes, verify regular files, and extract a bounded line window.
+   escapes, verify regular files, extract a bounded line window, and capture a
+   full-file SHA-256 snapshot. Revalidate that snapshot before using a candidate.
 5. **Prompt construction:** include the error summary, fingerprint, relevant
    source window, language, and strict output contract. Require a tokenizer
    compatible with the target model; if no estimator is available or estimation
@@ -111,9 +107,11 @@ Rules:
    loopback-only endpoint by default, bounded request/response sizes, and
    explicit connect/read timeouts. Treat output as untrusted.
 7. **Patch validation (Go / CPU):** parse the wrapper strictly; require one
-   exact old-block match; verify the file hash has not changed since reading;
-   reject path escapes, empty patches, oversized patches, and unexpected
-   edits. Stage a candidate copy rather than editing the working tree directly.
+   exact old-block match; call `sourcelocator.RevalidateSnapshot` against the
+   explicit workspace root before candidate use; reject stale hashes, path
+   escapes, empty patches, oversized patches, and unexpected edits. Stage a
+   candidate copy rather than editing the working tree directly. The current
+   repository does not yet provide this orchestration or staging step.
 8. **Verification (Go / CPU):** run formatters, static analysis, unit tests,
    and relevant regression tests in a restricted process/container with
    timeouts and resource limits. Unsupported checks are not success.
