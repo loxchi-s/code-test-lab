@@ -34,3 +34,23 @@ func TestCleanRejectsInvalidLimit(t *testing.T) {
 		t.Fatal("expected invalid limit error")
 	}
 }
+
+func TestCleanPreservesErrorContainingNoisePhrase(t *testing.T) {
+	got, err := Clean("could not complete job transaction: database locked", 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "could not complete job transaction") {
+		t.Fatalf("meaningful error was discarded: %q", got)
+	}
+}
+
+func TestCleanRemovesOnlyRecognizedJobStepPrefix(t *testing.T) {
+	got, err := Clean("Build and test\\tRun unit tests\\tmain.go:42: undefined: missing", 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "main.go:42: undefined: missing" {
+		t.Fatalf("unexpected normalized log: %q", got)
+	}
+}
