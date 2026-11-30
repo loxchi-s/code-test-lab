@@ -224,6 +224,10 @@ The pure Go package `internal/securityprofile` now compiles a deterministic secc
 
 The compiler emits the raw eight-byte `struct sock_filter` instruction records expected by Bubblewrap `--seccomp FD`; it does not prepend a length header. This byte layout is based on the pinned Bubblewrap v0.11.1 implementation, which treats the input length as a multiple of eight and derives `sock_fprog.len` from that length. The filter is sorted deterministically and contains no caller-supplied syscall IDs or BPF instructions.
 
+The filter also handles namespace creation through legacy `clone`: it inspects the low 32 bits of argument 0 and returns `EPERM` when any known namespace flag is set, including `CLONE_NEWTIME`, `CLONE_NEWNS`, `CLONE_NEWCGROUP`, `CLONE_NEWUTS`, `CLONE_NEWIPC`, `CLONE_NEWUSER`, `CLONE_NEWPID`, or `CLONE_NEWNET`. Ordinary thread-creation flags remain permitted. The syscall number is architecture-specific (`clone=56` on amd64 and `clone=220` on arm64).
+
+The compiler returns `ENOSYS` for `clone3` on both supported architectures. Classic seccomp-BPF cannot safely inspect the pointed-to `struct clone_args`; returning `ENOSYS` is intended to let runtimes that implement the standard fallback retry with legacy `clone`, where namespace flags can be checked. If the runtime does not fall back, thread/process creation may fail and execution must remain unavailable. Integration tests must verify the actual Go runtime and Bubblewrap version used by the launcher; this behavior must not be inferred from unit tests alone.
+
 This is a denylist defense-in-depth profile, not a syscall allowlist and not a standalone sandbox. It does not prove that every dangerous syscall or kernel attack surface is covered. The profile is not yet attached to a Bubblewrap process, and no runtime test has demonstrated that the kernel accepts or enforces it. The launcher must pass the compiled bytes through a dedicated inherited descriptor, preserve descriptor lifetime until Bubblewrap consumes it, and verify the active filter in a controlled integration test. Do not interpret successful compilation or unit tests as runtime seccomp enforcement.
 
 ## Current gaps
