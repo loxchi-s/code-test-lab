@@ -78,7 +78,7 @@ func TestParseLocationRejectsUnknownFormat(t *testing.T) {
 
 func TestExtractWindowRejectsLinePastEOF(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "short.py"), []byte("one\\ntwo\\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "short.py"), []byte("one\ntwo\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ExtractWindow(root, `File "short.py", line 3`, 0); err == nil {
@@ -105,7 +105,7 @@ func TestExtractWindowRejectsEmptySource(t *testing.T) {
 func TestExtractWindowAcceptsAbsolutePathInsideWorkspace(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "inside.py")
-	if err := os.WriteFile(source, []byte("alpha\\nbeta\\n"), 0600); err != nil {
+	if err := os.WriteFile(source, []byte("alpha\nbeta\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	diagnostic := `File "` + source + `", line 2`
