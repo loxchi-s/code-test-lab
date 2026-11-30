@@ -136,7 +136,7 @@ Observed on 2026-11-30 in workflow run [46334962719](https://github.com/loxchi-s
 | Controller files | `cpu.max`, `memory.max`, `pids.max` present in the current cgroup | Presence does not grant permission to create a child cgroup or change limits |
 | seccomp | Actions include `kill_process`; current shell reports `Seccomp: 0` | Kernel support is exposed; no filter is active in the probed shell |
 
-The capability step is intentionally read-only and is only a preliminary report. It does not test privileged cgroup creation, cgroup delegation, effective limit read-back, the Bubblewrap executable's owner/mode, the complete namespace/mount profile, seccomp profile loading, the start barrier, or descendant cleanup. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
+The capability step uses non-invasive probes plus, when non-interactive sudo is available, one bounded temporary cgroup child create/remove attempt. It does not enable controllers, change resource limits, or run repository code. This attempt can establish whether a child directory can be created, and whether controller files are exposed in that child; it does not prove that requested limits can be written, read back, or enforced. The step also reports Bubblewrap owner/mode, file capabilities, and support for `--block-fd` and `--seccomp`. It still does not prove the complete namespace/mount profile, seccomp profile loading, race-free start-barrier behavior, or descendant cleanup. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
 
 ## Current gaps
 
