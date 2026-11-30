@@ -19,7 +19,6 @@ dev = [
   "bandit>=1.7",
   "types-PyYAML>=6.0",
   "import-linter==2.16",
-  "cryptography>=44.0",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -32,10 +31,6 @@ addopts = "-ra"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = [
-  "tests/fixtures/ponytail/**",
-  "tests/ponytail/remote_audit_contract_suite.py",
-]
 
 [tool.importlinter]
 root_package = "code_test_lab"
