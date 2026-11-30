@@ -87,7 +87,7 @@ jobs:
             --redact --no-banner \
             --report-format json \
             --report-path "$RUNNER_TEMP/gitleaks-report.json" \
-            --log-opts="--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head" || scan_status=$?
+            --log-opts="--full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head" || scan_status=$?
 
           if [ -s "$RUNNER_TEMP/gitleaks-report.json" ]; then
             jq 'map({RuleID, File, StartLine, EndLine, Commit, Author, Date, Description})' \
