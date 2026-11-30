@@ -107,8 +107,10 @@ func Compile(arch Architecture) ([]byte, error) {
 
 func cloneSyscallNumbers(arch Architecture) (uint32, uint32, error) {
 	switch arch {
-	case AMD64, ARM64:
+	case AMD64:
 		return 56, 435, nil
+	case ARM64:
+		return 220, 435, nil
 	default:
 		return 0, 0, fmt.Errorf("%w: %q", ErrUnsupportedArchitecture, arch)
 	}
