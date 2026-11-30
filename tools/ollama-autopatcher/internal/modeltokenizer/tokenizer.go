@@ -141,7 +141,7 @@ func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error 
 	if modelTag != e.identity.ModelTag {
 		return fmt.Errorf("Ollama model tag does not match tokenizer identity")
 	}
-	if strings.TrimPrefix(modelDigest, "sha256:") != strings.TrimPrefix(e.identity.ModelDigest, "sha256:") {
+	if strings.ToLower(strings.TrimPrefix(modelDigest, "sha256:")) != strings.ToLower(strings.TrimPrefix(e.identity.ModelDigest, "sha256:")) {
 		return fmt.Errorf("Ollama model digest does not match tokenizer identity")
 	}
 	templateHash := sha256.Sum256([]byte(template))
