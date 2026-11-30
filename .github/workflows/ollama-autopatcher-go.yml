@@ -143,6 +143,11 @@ jobs:
           fi
           grep '^Seccomp:' /proc/self/status 2>/dev/null || true
 
+      - name: Verify pinned Go modules
+        run: |
+          go mod download
+          go mod verify
+
       - name: Verify formatting
         shell: bash
         run: |
