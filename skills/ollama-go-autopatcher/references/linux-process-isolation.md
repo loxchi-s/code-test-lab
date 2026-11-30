@@ -18,10 +18,25 @@ Proposed packages:
 - `internal/processrunner`: future application-layer request/result types, policy validation, bounded output contract, and the `Sandbox` port. No OS, subprocess, cgroup, or Bubblewrap imports.
 - `internal/processrunner/linuxbwrap`: infrastructure adapter that constructs a fixed Bubblewrap argument vector and starts the trusted `bwrap` binary. It must not accept arbitrary Bubblewrap flags from callers.
 - `internal/resourcecontrol`: resource-limit port and policy types.
+- `internal/isolationpolicy`: pure typed mount-plan validation; it rejects arbitrary runtime targets, overlapping mounts, non-canonical paths, and unbounded tmpfs requests. It performs lexical validation only and does not establish filesystem trust.
 - `internal/resourcecontrol/cgroupv2`: Linux cgroup v2 adapter. It owns delegated cgroup creation, limit writes, process membership, telemetry reads, and cleanup.
 - `internal/securityprofile`: versioned seccomp policy artifacts and architecture validation. It must not become a general-purpose utility package.
 
 The orchestration layer depends on ports. Linux adapters implement those ports. Domain and application code must not import `os/exec`, `syscall`, filesystem paths for cgroups, or Bubblewrap-specific types.
+
+## Typed mount-plan policy
+
+The pure Go package `internal/isolationpolicy` defines `MountPlan`, `ReadOnlyMount`, `WorkspaceMount`, and `TmpfsMount`. Callers provide typed values rather than raw Bubblewrap flags or mount-option strings.
+
+The current validator enforces:
+- 1–32 runtime mounts.
+- Runtime targets limited to `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/opt`, `/etc/ssl`, and `/etc/alternatives` (or descendants).
+- No duplicate or ancestor/descendant-overlapping mount targets.
+- A fixed workspace target of `/workspace` and tmpfs target of `/tmp`.
+- Absolute, non-root, lexically clean source paths.
+- A tmpfs size greater than zero and no larger than 1 GiB.
+
+This is a policy-validation boundary, not a mount implementation or proof of isolation. In particular, lexical path validation does not resolve symlinks, pin source inodes, verify ownership or file types, guarantee read-only mount flags, or establish that the workspace source is a staging copy. The future Linux adapter must perform those checks immediately before launch and must fail closed if any check fails. The current runtime target allowlist may need a reviewed profile-specific extension for additional toolchains; do not broaden it with arbitrary caller input.
 
 ## Required isolation profile
 
@@ -175,6 +190,7 @@ The probe is read-only apart from creating and removing a disposable child cgrou
 - The cgroup v2 resource-control port and adapter are implemented with filesystem-contract tests. The tests do not prove kernel enforcement, real cgroup delegation, or race-free path handling. An opt-in Linux integration test now exercises clone3/CLONE_INTO_CGROUP and pidfd when CODE_TEST_LAB_CGROUP_ROOT points to a genuinely delegated cgroup v2 subtree; it has not yet been run on a qualifying host.
 - The `internal/startbarrier` application coordinator is implemented and unit-tested with fakes. It requires atomic process creation into the cgroup plus a pidfd; no Bubblewrap launcher adapter currently implements its `Launcher` and `BlockedProcess` contracts.
 - The read-only Linux capability report exists in the Go workflow, but the observed runner does not provide the required delegated child controllers. Bubblewrap namespace smoke-test success does not prove the full namespace/mount profile.
+- The pure `internal/isolationpolicy` package validates typed mount plans and bounded tmpfs policy. It does not resolve or pin filesystem sources, build Bubblewrap arguments, or mount anything.
 - There is no reviewed seccomp profile or verified Bubblewrap mount-plan adapter.
 - There is no process runner, bounded process-output collector, or proven descendant teardown implementation.
 - The current runner evidence does not yet satisfy the required isolation profile. No untrusted repository command may run until all acceptance criteria are implemented and exercised on the actual Linux execution host.
