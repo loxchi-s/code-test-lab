@@ -15,26 +15,26 @@ import (
 )
 
 type report struct {
-	Model                 string  `json:"model"`
-	Estimator             string  `json:"estimator"`
-	EstimatedInputTokens  int     `json:"estimated_input_tokens"`
-	ActualPromptTokens    int     `json:"actual_prompt_tokens"`
-	MaxInputTokens        int     `json:"max_input_tokens"`
-	GeneratedTokens       int     `json:"generated_tokens"`
-	NumCtx                int     `json:"num_ctx"`
-	NumPredict            int     `json:"num_predict"`
-	Attempts              int     `json:"attempts"`
+	Model                 string   `json:"model"`
+	Estimator             string   `json:"estimator"`
+	EstimatedInputTokens  int      `json:"estimated_input_tokens"`
+	ActualPromptTokens    int      `json:"actual_prompt_tokens"`
+	MaxInputTokens        int      `json:"max_input_tokens"`
+	GeneratedTokens       int      `json:"generated_tokens"`
+	NumCtx                int      `json:"num_ctx"`
+	NumPredict            int      `json:"num_predict"`
+	Attempts              int      `json:"attempts"`
 	RetryCount            int      `json:"retry_count"`
 	StopSequences         []string `json:"stop_sequences"`
-	WallDurationMS        int64   `json:"wall_duration_ms"`
-	TotalDurationMS       float64 `json:"total_duration_ms"`
-	LoadDurationMS        float64 `json:"load_duration_ms"`
-	PromptEvalDurationMS  float64 `json:"prompt_eval_duration_ms"`
-	EvalDurationMS        float64 `json:"eval_duration_ms"`
-	PromptTokensPerSecond float64 `json:"prompt_tokens_per_second"`
-	OutputTokensPerSecond float64 `json:"output_tokens_per_second"`
-	DoneReason            string  `json:"done_reason"`
-	Output                string  `json:"output"`
+	WallDurationMS        int64    `json:"wall_duration_ms"`
+	TotalDurationMS       float64  `json:"total_duration_ms"`
+	LoadDurationMS        float64  `json:"load_duration_ms"`
+	PromptEvalDurationMS  float64  `json:"prompt_eval_duration_ms"`
+	EvalDurationMS        float64  `json:"eval_duration_ms"`
+	PromptTokensPerSecond float64  `json:"prompt_tokens_per_second"`
+	OutputTokensPerSecond float64  `json:"output_tokens_per_second"`
+	DoneReason            string   `json:"done_reason"`
+	Output                string   `json:"output"`
 }
 
 type tokenizerReport struct {

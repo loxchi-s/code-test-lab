@@ -296,13 +296,13 @@ type generateRequest struct {
 }
 
 type generateOptions struct {
-	NumCtx        int     `json:"num_ctx"`
-	NumPredict    int     `json:"num_predict"`
-	Temperature   float64 `json:"temperature"`
-	TopP          float64 `json:"top_p,omitempty"`
-	TopK          int     `json:"top_k,omitempty"`
-	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
-	RepeatLastN   int     `json:"repeat_last_n,omitempty"`
+	NumCtx        int      `json:"num_ctx"`
+	NumPredict    int      `json:"num_predict"`
+	Temperature   float64  `json:"temperature"`
+	TopP          float64  `json:"top_p,omitempty"`
+	TopK          int      `json:"top_k,omitempty"`
+	RepeatPenalty float64  `json:"repeat_penalty,omitempty"`
+	RepeatLastN   int      `json:"repeat_last_n,omitempty"`
 	NumThread     int      `json:"num_thread,omitempty"`
 	Stop          []string `json:"stop,omitempty"`
 }
