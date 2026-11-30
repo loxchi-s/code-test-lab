@@ -120,11 +120,11 @@ func (m *Manager) checkDelegation() error {
 	}
 	controllers, err := m.fs.ReadFile(join(m.root, "cgroup.controllers"))
 	if err != nil {
-		return fmt.Errorf("%w: read controllers: %v", ErrUnavailable, err)
+		return fmt.Errorf("%w: read controllers: %w", ErrUnavailable, err)
 	}
 	enabled, err := m.fs.ReadFile(join(m.root, "cgroup.subtree_control"))
 	if err != nil {
-		return fmt.Errorf("%w: read subtree_control: %v", ErrUnavailable, err)
+		return fmt.Errorf("%w: read subtree_control: %w", ErrUnavailable, err)
 	}
 	for _, controller := range []string{"cpu", "memory", "pids"} {
 		if !containsWord(string(controllers), controller) || !containsWord(string(enabled), controller) {
@@ -157,7 +157,7 @@ func (g *group) checkFiles() error {
 	for _, name := range requiredFiles {
 		info, err := g.fs.Lstat(join(g.path, name))
 		if err != nil {
-			return fmt.Errorf("%w: %s: %v", ErrUnavailable, name, err)
+			return fmt.Errorf("%w: %s: %w", ErrUnavailable, name, err)
 		}
 		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("%w: control file %s is not a regular file", ErrUnsafePath, name)
