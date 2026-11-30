@@ -5,6 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/resourcecontrol"
 )
 
 var errFakeHandleClosed = errors.New("fake handle closed")
@@ -24,27 +26,28 @@ type fakeGroupHandle struct {
 	launch *fakeLaunchTarget
 }
 func newFakeGroup() *fakeGroupHandle { return &fakeGroupHandle{controls: map[string][]byte{"cpu.max":[]byte("1000 10000")},launch:&fakeLaunchTarget{fd:42}} }
-func (f *fakeGroupHandle) read(name string)([]byte,error) {
+func (f *fakeGroupHandle) ReadControl(name string)([]byte,error) {
 	f.mu.RLock(); defer f.mu.RUnlock()
 	if f.closed { return nil,errFakeHandleClosed }
 	b,ok:=f.controls[name]; if !ok { return nil,errors.New("missing control") }; return append([]byte(nil),b...),nil
 }
-func (f *fakeGroupHandle) ReadControl(name string)([]byte,error){return f.read(name)}
 func (f *fakeGroupHandle) WriteControl(name string,data []byte)error{
 	f.mu.Lock(); defer f.mu.Unlock(); if f.closed{return errFakeHandleClosed}; f.controls[name]=append([]byte(nil),data...);return nil
 }
 func (f *fakeGroupHandle) Contains(pid int)(bool,error){ f.mu.RLock();defer f.mu.RUnlock();if f.closed{return false,errFakeHandleClosed};return pid==1234,nil}
-func (f *fakeGroupHandle) OpenLaunchTarget()(interface{FileDescriptor() int;Close() error},error){
+func (f *fakeGroupHandle) OpenLaunchTarget()(resourcecontrol.LaunchTarget,error){
 	f.mu.RLock();defer f.mu.RUnlock();if f.closed{return nil,errFakeHandleClosed};return f.launch,nil
 }
 func (f *fakeGroupHandle) Remove()error{f.mu.RLock();defer f.mu.RUnlock();if f.closed{return errFakeHandleClosed};return nil}
 func (f *fakeGroupHandle) Close()error{f.mu.Lock();defer f.mu.Unlock();if !f.closed{f.closed=true;f.closeCount++};return nil}
+var _ GroupHandle = (*fakeGroupHandle)(nil)
 
 type fakeRootHandle struct { mu sync.RWMutex; closed bool; closeCount int; group *fakeGroupHandle }
 func newFakeRoot()*fakeRootHandle{return &fakeRootHandle{group:newFakeGroup()}}
 func (f *fakeRootHandle) ReadControl(name string)([]byte,error){f.mu.RLock();defer f.mu.RUnlock();if f.closed{return nil,errFakeHandleClosed};return []byte("delegated"),nil}
 func (f *fakeRootHandle) CreateGroup(name string)(GroupHandle,error){f.mu.RLock();defer f.mu.RUnlock();if f.closed{return nil,errFakeHandleClosed};if name==""||name=="../bad"{return nil,errors.New("invalid name")};return f.group,nil}
 func (f *fakeRootHandle) Close()error{f.mu.Lock();defer f.mu.Unlock();if !f.closed{f.closed=true;f.closeCount++};return nil}
+var _ RootHandle = (*fakeRootHandle)(nil)
 
 func TestFakeHandleClosedOperations(t *testing.T){
 	g:=newFakeGroup();if _,err:=g.ReadControl("cpu.max");err!=nil{t.Fatal(err)}
