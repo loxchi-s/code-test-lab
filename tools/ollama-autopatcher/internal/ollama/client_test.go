@@ -14,16 +14,19 @@ import (
 )
 
 func validPrompt() promptbudget.Result {
-	return promptbudget.Result{
-		Prompt:               "strict prompt",
-		EstimatedInputTokens: 10,
-		MaxInputTokens:       100,
-		NumCtx:               512,
-		NumPredict:           64,
-		SafetyReserve:        32,
-		Estimator:            "test-tokenizer",
+	result, err := promptbudget.Build("strict prompt", promptbudget.Config{
+		NumCtx: 512, NumPredict: 64, SafetyReserve: 32,
+	}, testEstimator{})
+	if err != nil {
+		panic(err)
 	}
+	return result
 }
+
+type testEstimator struct{}
+
+func (testEstimator) EstimateTokens(string) (int, error) { return 10, nil }
+func (testEstimator) Name() string { return "test-tokenizer" }
 
 func TestNewClientRejectsNonLoopbackEndpoints(t *testing.T) {
 	endpoints := []string{
@@ -33,6 +36,8 @@ func TestNewClientRejectsNonLoopbackEndpoints(t *testing.T) {
 		"http://user@127.0.0.1:11434",
 		"http://127.0.0.1:11434/api",
 		"http://127.0.0.1:11434?redirect=1",
+		"http://127.0.0.1:11434?",
+		"http://127.0.0.1:11434:",
 	}
 	for _, endpoint := range endpoints {
 		t.Run(endpoint, func(t *testing.T) {
@@ -40,6 +45,26 @@ func TestNewClientRejectsNonLoopbackEndpoints(t *testing.T) {
 				t.Fatal("expected unsafe endpoint to be rejected")
 			}
 		})
+	}
+}
+
+func TestCloseHandlesNilClient(t *testing.T) {
+	var client *Client
+	client.Close()
+}
+
+func TestGenerateRejectsUnverifiedBudgetResult(t *testing.T) {
+	client, err := NewClient("http://127.0.0.1:11434", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	forged := promptbudget.Result{
+		Prompt: "strict prompt", EstimatedInputTokens: 10, MaxInputTokens: 100,
+		NumCtx: 512, NumPredict: 64, SafetyReserve: 32, Estimator: "claimed-tokenizer",
+	}
+	if _, err := client.Generate(context.Background(), "model:latest", forged); err == nil {
+		t.Fatal("expected manually constructed budget result to be rejected")
 	}
 }
 
