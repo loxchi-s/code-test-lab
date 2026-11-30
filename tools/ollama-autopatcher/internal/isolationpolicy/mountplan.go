@@ -101,18 +101,19 @@ func validateRuntimeSource(source string) error {
 	return nil
 }
 
+var runtimePathRoots = [...]string{
+	"/usr",
+	"/bin",
+	"/sbin",
+	"/lib",
+	"/lib64",
+	"/opt",
+	"/etc/ssl",
+	"/etc/alternatives",
+}
+
 func withinRuntimeRoot(value string) bool {
-	allowedRoots := [...]string{
-		"/usr",
-		"/bin",
-		"/sbin",
-		"/lib",
-		"/lib64",
-		"/opt",
-		"/etc/ssl",
-		"/etc/alternatives",
-	}
-	for _, root := range allowedRoots {
+	for _, root := range runtimePathRoots {
 		if value == root || strings.HasPrefix(value, root+"/") {
 			return true
 		}
@@ -124,22 +125,7 @@ func allowedRuntimeTarget(target string) bool {
 	if target == "" || !path.IsAbs(target) || path.Clean(target) != target || target == "/" {
 		return false
 	}
-	allowedRoots := [...]string{
-		"/usr",
-		"/bin",
-		"/sbin",
-		"/lib",
-		"/lib64",
-		"/opt",
-		"/etc/ssl",
-		"/etc/alternatives",
-	}
-	for _, root := range allowedRoots {
-		if target == root || strings.HasPrefix(target, root+"/") {
-			return true
-		}
-	}
-	return false
+	return withinRuntimeRoot(target)
 }
 
 func validateNonOverlappingTargets(targets []string) error {
