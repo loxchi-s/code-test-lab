@@ -102,7 +102,8 @@ jobs:
             -ec 'ruff check --no-cache src tests
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
-            python tests/ponytail/run_comparison.py --source-root /workspace/dorker-source
+            PYTHONPATH=/workspace/dorker-source/baseline/agent-lab python -m pytest -q -p no:cacheprovider tests/ponytail/remote_audit_contract_suite.py
+            PYTHONPATH=/workspace/dorker-source/simplified/agent-lab python -m pytest -q -p no:cacheprovider tests/ponytail/remote_audit_contract_suite.py
             python -m compileall -q src
             mypy --cache-dir=/tmp/mypy_cache src
             bandit -r src'
