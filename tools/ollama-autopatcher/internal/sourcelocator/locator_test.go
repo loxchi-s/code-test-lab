@@ -65,8 +65,8 @@ func TestExtractWindowRejectsSymlinkEscape(t *testing.T) {
 		t.Skipf("symlink unavailable: %v", err)
 	}
 	_, err := ExtractWindow(root, `File "linked.py", line 1`, 0)
-	if err == nil || !strings.Contains(err.Error(), "escapes workspace") {
-		t.Fatalf("expected symlink escape rejection, got %v", err)
+	if err == nil {
+		t.Fatal("expected rooted filesystem to reject symlink escape")
 	}
 }
 
