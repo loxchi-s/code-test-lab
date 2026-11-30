@@ -29,11 +29,19 @@ func (l Limits) Validate() error {
 	return nil
 }
 
-// Group represents one isolated cgroup. Attach must only be called while the
-// target process is held behind an external start barrier. Implementations
-// must verify membership after writing cgroup.procs.
+// LaunchTarget is an open handle to a cgroup v2 directory. Linux launchers
+// pass its descriptor to clone3(CLONE_INTO_CGROUP) so the process enters the
+// target cgroup atomically at creation time.
+type LaunchTarget interface {
+	FileDescriptor() int
+	Close() error
+}
+
+// Group represents one isolated cgroup and exposes a launch handle plus
+// read-only membership verification. Moving an already-running process by PID
+// is intentionally not part of this port because it is vulnerable to PID reuse.
 type Group interface {
-	Attach(pid int) error
+	OpenLaunchTarget() (LaunchTarget, error)
 	Contains(pid int) (bool, error)
 	Remove() error
 }
