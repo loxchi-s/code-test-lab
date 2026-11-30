@@ -1,5 +1,5 @@
-// Package startbarrier coordinates the fail-closed handoff from a blocked
-// sandbox launcher to a verified resource-control group.
+// Package startbarrier coordinates the fail-closed launch of a blocked
+// sandbox process directly into a verified resource-control group.
 package startbarrier
 
 import (
@@ -14,15 +14,13 @@ import (
 var (
 	ErrInvalidDependency = errors.New("invalid start barrier dependency")
 	ErrInvalidProcess    = errors.New("invalid blocked process")
+	ErrInvalidTarget     = errors.New("invalid cgroup launch target")
 	ErrMembership        = errors.New("blocked process is not verified in resource group")
 )
 
 // BlockedProcess represents a trusted launcher that cannot execute the sandbox
-// command until Release succeeds. PID must be the host PID written to cgroup.procs.
-//
-// VerifyAlive must check the identity-pinned process, not merely re-resolve the
-// numeric PID. A Linux adapter must acquire and retain a pidfd from process start
-// until Release or Abort, preventing PID reuse during cgroup attachment.
+// command until Release succeeds. VerifyAlive must use an identity-pinned
+// process handle (pidfd on Linux), not a numeric PID lookup.
 //
 // Abort must synchronously terminate and reap the launcher, be safe after a
 // partially successful Release, and use its own bounded cleanup deadline rather
@@ -34,17 +32,18 @@ type BlockedProcess interface {
 	Abort() error
 }
 
-// Launcher must start only the trusted sandbox launcher in a blocked state.
-// It must pin process identity before returning and must not execute the
-// requested command before the returned gate is released.
+// Launcher must create the trusted sandbox launcher directly inside target's
+// cgroup using an atomic kernel launch primitive (clone3 with
+// CLONE_INTO_CGROUP on Linux). It must acquire a pidfd as part of process
+// creation, keep the sandbox command blocked, and never fall back to a
+// post-start cgroup.procs write.
 type Launcher interface {
-	StartBlocked(ctx context.Context) (BlockedProcess, error)
+	StartBlocked(ctx context.Context, target resourcecontrol.LaunchTarget) (BlockedProcess, error)
 }
 
-// Start creates the blocked launcher, verifies its pinned identity, attaches it
-// to the resource group, independently verifies membership and process identity,
-// and only then releases the gate. Any failure after launch aborts and reaps the
-// launcher. It never falls back to an unblocked launch.
+// Start opens a cgroup launch handle, atomically starts the blocked launcher
+// inside that cgroup, verifies membership and the identity-pinned process, and
+// only then releases the gate. It never moves a running process by numeric PID.
 func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) (BlockedProcess, error) {
 	if ctx == nil || isNil(launcher) || isNil(group) {
 		return nil, ErrInvalidDependency
@@ -53,15 +52,31 @@ func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) 
 		return nil, err
 	}
 
-	process, err := launcher.StartBlocked(ctx)
+	target, err := group.OpenLaunchTarget()
 	if err != nil {
-		if !isNil(process) {
-			return nil, errors.Join(fmt.Errorf("start blocked launcher: %w", err), process.Abort())
+		return nil, fmt.Errorf("open cgroup launch target: %w", err)
+	}
+	if isNil(target) || target.FileDescriptor() < 0 {
+		if !isNil(target) {
+			return nil, errors.Join(ErrInvalidTarget, target.Close())
 		}
-		return nil, fmt.Errorf("start blocked launcher: %w", err)
+		return nil, fmt.Errorf("%w: group returned nil launch target", ErrInvalidTarget)
+	}
+
+	process, launchErr := launcher.StartBlocked(ctx, target)
+	closeErr := target.Close()
+	if launchErr != nil {
+		cause := fmt.Errorf("start blocked launcher in cgroup: %w", launchErr)
+		if !isNil(process) {
+			cause = errors.Join(cause, process.Abort())
+		}
+		return nil, errors.Join(cause, closeErr)
 	}
 	if isNil(process) {
-		return nil, fmt.Errorf("%w: launcher returned nil process", ErrInvalidProcess)
+		return nil, errors.Join(fmt.Errorf("%w: launcher returned nil process", ErrInvalidProcess), closeErr)
+	}
+	if closeErr != nil {
+		return nil, errors.Join(fmt.Errorf("close cgroup launch target: %w", closeErr), process.Abort())
 	}
 
 	fail := func(cause error) (BlockedProcess, error) {
@@ -79,24 +94,17 @@ func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) 
 		return fail(fmt.Errorf("%w: host PID must be positive", ErrInvalidProcess))
 	}
 	if err := process.VerifyAlive(); err != nil {
-		return fail(fmt.Errorf("verify pinned launcher identity before attach: %w", err))
+		return fail(fmt.Errorf("verify identity-pinned launcher before membership check: %w", err))
 	}
-	if err := group.Attach(pid); err != nil {
-		return fail(fmt.Errorf("attach blocked launcher to resource group: %w", err))
-	}
-	if err := ctx.Err(); err != nil {
-		return fail(err)
-	}
-
 	contained, err := group.Contains(pid)
 	if err != nil {
-		return fail(fmt.Errorf("verify blocked launcher membership: %w", err))
+		return fail(fmt.Errorf("verify atomically created launcher membership: %w", err))
 	}
 	if !contained {
 		return fail(fmt.Errorf("%w: PID %d", ErrMembership, pid))
 	}
 	if err := process.VerifyAlive(); err != nil {
-		return fail(fmt.Errorf("verify pinned launcher identity after attach: %w", err))
+		return fail(fmt.Errorf("verify identity-pinned launcher after membership check: %w", err))
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)
