@@ -17,8 +17,9 @@ const (
 
 var ErrEstimatorUnavailable = errors.New("token estimator unavailable")
 
-// TokenEstimator must return a conservative upper bound from the target model's tokenizer,
-// including any request-template overhead. Heuristic averages are not sufficient.
+// TokenEstimator must return the exact token count for the supplied fully rendered
+// prompt using the target model's tokenizer. Conservative averages are not accepted
+// by the inference path because server-side parity is checked after generation.
 type TokenEstimator interface {
 	EstimateTokens(prompt string) (int, error)
 	Name() string
