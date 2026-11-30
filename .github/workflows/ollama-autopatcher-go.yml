@@ -1,0 +1,65 @@
+name: Ollama Auto-Patcher Go Core
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/ollama-autopatcher/**"
+      - ".github/workflows/ollama-autopatcher-go.yml"
+  pull_request:
+    paths:
+      - "tools/ollama-autopatcher/**"
+      - ".github/workflows/ollama-autopatcher-go.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ollama-autopatcher-go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-core:
+    name: Go core tests and static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/ollama-autopatcher
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go 1.24
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35 # v7.0.0
+        with:
+          go-version: "1.24.x"
+          cache: false
+
+      - name: Verify Go toolchain
+        run: |
+          go version
+          go env GOVERSION
+
+      - name: Verify formatting
+        shell: bash
+        run: |
+          mapfile -t files < <(find . -type f -name '*.go' -print)
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::No Go source files found"
+            exit 1
+          fi
+          diff="$(gofmt -d "${files[@]}")"
+          if [[ -n "$diff" ]]; then
+            printf '%s\n' "$diff"
+            echo "::error::Go source is not gofmt-clean"
+            exit 1
+          fi
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Run static analysis
+        run: go vet ./...
