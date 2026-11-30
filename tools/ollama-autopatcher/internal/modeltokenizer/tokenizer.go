@@ -113,8 +113,13 @@ func (e *Estimator) Identity() Identity {
 }
 
 func validateIdentity(identity Identity) error {
-	if !modelTagPattern.MatchString(identity.ModelTag) {
+	if !modelTagPattern.MatchString(identity.ModelTag) || strings.TrimSpace(identity.ModelTag) != identity.ModelTag {
 		return fmt.Errorf("invalid model tag")
+	}
+	for _, segment := range strings.Split(identity.ModelTag, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return fmt.Errorf("invalid model tag path segment")
+		}
 	}
 	modelDigest := normalizeDigest(identity.ModelDigest)
 	if !sha256Pattern.MatchString(modelDigest) {
