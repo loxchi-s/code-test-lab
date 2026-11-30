@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	maxPromptBytes  = 2 << 20
-	maxContextSize  = 1 << 20
-	maxInputPercent = 90
+	maxPromptBytes   = 2 << 20
+	maxContextSize   = 1 << 20
+	maxInputPercent  = 90
+	maxPreflightBytes = 4 << 10
 )
 
 var ErrEstimatorUnavailable = errors.New("token estimator unavailable")
@@ -98,12 +99,16 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 		maxInput = maxByCapacity
 	}
 	// Qwen's ByteLevel tokenizer cannot emit more tokens than input bytes.
-	// Reject before encoding so tokenizer work is bounded by the configured
-	// input-token ceiling rather than the much larger transport byte limit.
-	if len(prompt) > maxInput {
+	// The pinned BPE implementation has quadratic worst-case merge work, so
+	// keep its input below a fixed ceiling even when num_ctx is configured high.
+	maxPreflight := maxInput
+	if maxPreflight > maxPreflightBytes {
+		maxPreflight = maxPreflightBytes
+	}
+	if len(prompt) > maxPreflight {
 		return Result{}, fmt.Errorf(
 			"prompt exceeds conservative preflight byte limit of %d; refusing to tokenize",
-			maxInput,
+			maxPreflight,
 		)
 	}
 	if estimator == nil || isNilEstimator(estimator) {
