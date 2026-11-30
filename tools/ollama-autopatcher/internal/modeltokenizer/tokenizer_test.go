@@ -132,9 +132,9 @@ func TestValidateModelRequiresExactIdentity(t *testing.T) {
 		t.Fatalf("matching identity rejected: %v", err)
 	}
 	cases := []struct {
-		name string
-		tag string
-		digest string
+		name     string
+		tag      string
+		digest   string
 		template string
 	}{
 		{"model tag", "other:latest", identity.ModelDigest, template},
