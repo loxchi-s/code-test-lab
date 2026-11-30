@@ -163,27 +163,43 @@ func (g *group) checkFiles() error {
 	return nil
 }
 
-// Attach moves a blocked process into this cgroup and verifies membership.
-// The caller is responsible for holding the process behind its start barrier.
-func (g *group) Attach(pid int) error {
-	if pid <= 0 {
-		return resourcecontrol.ErrInvalidPID
-	}
+// OpenLaunchTarget returns an O_RDONLY directory descriptor suitable for
+// clone3(CLONE_INTO_CGROUP). The caller must keep it open until process start
+// completes, then close it.
+func (g *group) OpenLaunchTarget() (resourcecontrol.LaunchTarget, error) {
 	if err := g.checkFiles(); err != nil {
-		return err
+		return nil, err
 	}
-	procs := join(g.path, "cgroup.procs")
-	if err := g.fs.WriteControl(procs, []byte(strconv.Itoa(pid))); err != nil {
-		return fmt.Errorf("attach process %d: %w", pid, err)
-	}
-	ok, err := g.Contains(pid)
+	file, err := os.Open(g.path)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("open cgroup launch target: %w", err)
 	}
-	if !ok {
-		return fmt.Errorf("%w: process %d not present after attach", ErrUnavailable, pid)
+	info, err := file.Stat()
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("inspect cgroup launch target: %w", err), file.Close())
 	}
-	return nil
+	if !info.IsDir() {
+		return nil, errors.Join(ErrUnsafePath, file.Close())
+	}
+	return &launchTarget{file: file}, nil
+}
+
+type launchTarget struct {
+	file *os.File
+}
+
+func (t *launchTarget) FileDescriptor() int {
+	if t == nil || t.file == nil {
+		return -1
+	}
+	return int(t.file.Fd())
+}
+
+func (t *launchTarget) Close() error {
+	if t == nil || t.file == nil {
+		return nil
+	}
+	return t.file.Close()
 }
 
 func (g *group) Contains(pid int) (bool, error) {
