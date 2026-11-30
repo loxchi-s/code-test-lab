@@ -23,12 +23,14 @@ type ModelInfo struct {
 	TemplateSHA256 string
 }
 
+type localModelTag struct {
+	Name   string `json:"name"`
+	Model  string `json:"model"`
+	Digest string `json:"digest"`
+}
+
 type localModelsResponse struct {
-	Models []struct {
-		Name   string `json:"name"`
-		Model  string `json:"model"`
-		Digest string `json:"digest"`
-	} `json:"models"`
+	Models []localModelTag `json:"models"`
 }
 
 type showModelRequest struct {
