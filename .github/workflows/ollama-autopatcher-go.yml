@@ -1,6 +1,7 @@
 name: Ollama Auto-Patcher Go Core
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "tools/ollama-autopatcher/**"
