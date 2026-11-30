@@ -54,8 +54,13 @@ results are available.
 The Linux isolation architecture and acceptance criteria are documented in
 [`references/linux-process-isolation.md`](references/linux-process-isolation.md).
 The selected direction is Bubblewrap for namespace/mount isolation plus a
-separate cgroup v2 resource-control adapter. This is a design decision only;
-neither adapter nor a process runner is implemented.
+separate cgroup v2 resource-control adapter. The cgroup v2 adapter and
+application-level start-barrier coordinator are partially implemented and
+unit-tested with filesystem/fake contracts. They are not runtime proof. No
+Bubblewrap launcher adapter, reviewed seccomp profile, or process runner is
+implemented. Process placement must use clone3 with CLONE_INTO_CGROUP and a
+pidfd; never move an already-running process by writing its numeric PID to
+cgroup.procs.
 
 Do not execute untrusted repository code until the capability preflight proves
 that the required user/mount/PID/IPC/UTS/network namespaces, reviewed seccomp
