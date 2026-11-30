@@ -2,10 +2,6 @@ name: Ollama Auto-Patcher Go Core
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "tools/ollama-autopatcher/**"
-      - ".github/workflows/ollama-autopatcher-go.yml"
   pull_request:
     paths:
       - "tools/ollama-autopatcher/**"
