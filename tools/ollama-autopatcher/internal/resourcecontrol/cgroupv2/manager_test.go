@@ -120,15 +120,37 @@ func TestCreateRejectsUnsafeIdentifiers(t *testing.T) {
 	}
 }
 
-func TestAttachVerifiesMembershipAndRemoveRequiresEmptyGroup(t *testing.T) {
+func TestOpenLaunchTargetReturnsDirectoryDescriptor(t *testing.T) {
+	root, m := fixture(t)
+	m.fs = materializingFS{FileSystem: m.fs, root: root}
+	group, err := m.Create(context.Background(), "job-launch-target", validLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := group.OpenLaunchTarget()
+	if err != nil {
+		t.Fatalf("OpenLaunchTarget() error = %v", err)
+	}
+	if target.FileDescriptor() < 0 {
+		t.Fatalf("FileDescriptor() = %d, want non-negative descriptor", target.FileDescriptor())
+	}
+	if err := target.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if err := group.Remove(); err != nil {
+		t.Fatalf("Remove() after closing launch target: %v", err)
+	}
+}
+
+func TestContainsAndRemoveRequireEmptyGroup(t *testing.T) {
 	root, m := fixture(t)
 	m.fs = materializingFS{FileSystem: m.fs, root: root}
 	group, err := m.Create(context.Background(), "job-2", validLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := group.Attach(4242); err != nil {
-		t.Fatalf("Attach() error = %v", err)
+	if err := os.WriteFile(filepath.Join(root, "job-2", "cgroup.procs"), []byte("4242\\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	ok, err := group.Contains(4242)
 	if err != nil || !ok {
