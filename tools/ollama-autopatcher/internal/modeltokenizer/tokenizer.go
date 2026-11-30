@@ -131,7 +131,6 @@ func validateIdentity(identity Identity) error {
 	return nil
 }
 
-
 // ValidateModel checks the inspected Ollama model against the identity supplied
 // when the tokenizer asset was loaded. The template is hashed byte-for-byte.
 func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error {
