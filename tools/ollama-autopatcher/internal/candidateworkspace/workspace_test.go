@@ -1,0 +1,180 @@
+package candidateworkspace
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/patchvalidator"
+)
+
+func TestStageCopiesRepositoryAndAppliesCandidateOnlyToStagedTree(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	target := filepath.Join(root, "pkg", "sample.go")
+	original := []byte("package sample\r\n\r\nfunc old() {}\r\n")
+	if err := os.MkdirAll(filepath.Dir(target), 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, original, 0751); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".env.example"), []byte("EXAMPLE=1\n"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".git", "objects"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".git", "config"), []byte("secret metadata"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	candidate, err := patchvalidator.BuildCandidate(string(original), patchvalidator.Patch{
+		Old: "func old() {}", New: "func new() {}",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := Stage(context.Background(), root, parent, "pkg/sample.go", candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+
+	stagedFile := filepath.Join(workspace.Path(), "pkg", "sample.go")
+	staged, err := os.ReadFile(stagedFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "package sample\r\n\r\nfunc new() {}\r\n"
+	if string(staged) != want {
+		t.Fatalf("staged content changed unexpectedly: %q", staged)
+	}
+	info, err := os.Stat(stagedFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0751 {
+		t.Fatalf("file permissions = %o, want 751", info.Mode().Perm())
+	}
+	if _, err := os.Stat(filepath.Join(workspace.Path(), ".env.example")); err != nil {
+		t.Fatalf("expected non-git repository file to be copied: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(workspace.Path(), ".git")); !os.IsNotExist(err) {
+		t.Fatalf(".git metadata must not be copied, got %v", err)
+	}
+	current, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(current) != string(original) {
+		t.Fatal("original source file was modified")
+	}
+}
+
+func TestStageRejectsSymlinks(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "source.txt"), []byte("source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("source.txt", filepath.Join(root, "link.txt")); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	candidate, err := patchvalidator.BuildCandidate("source", patchvalidator.Patch{Old: "source", New: "changed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Stage(context.Background(), root, parent, "source.txt", candidate)
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected symlink rejection, got %v", err)
+	}
+}
+
+func TestStageRejectsStagingParentInsideSource(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "source.txt")
+	if err := os.WriteFile(target, []byte("source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := patchvalidator.BuildCandidate("source", patchvalidator.Patch{Old: "source", New: "changed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Stage(context.Background(), root, root, "source.txt", candidate)
+	if err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Fatalf("expected staging parent rejection, got %v", err)
+	}
+}
+
+func TestStageRejectsStaleCandidateAndCleansWorkspace(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "source.txt"), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := patchvalidator.BuildCandidate("source", patchvalidator.Patch{Old: "source", New: "updated"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := Stage(context.Background(), root, parent, "source.txt", candidate)
+	if err == nil {
+		workspace.Close()
+		t.Fatal("expected stale candidate to be rejected")
+	}
+	entries, readErr := os.ReadDir(parent)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("failed staging workspace was not cleaned up: %v", entries)
+	}
+}
+
+func TestWorkspaceCloseIsIdempotent(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	original := "source"
+	if err := os.WriteFile(filepath.Join(root, "source.txt"), []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := patchvalidator.BuildCandidate(original, patchvalidator.Patch{Old: "source", New: "updated"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := Stage(context.Background(), root, parent, "source.txt", candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := workspace.Path()
+	if err := workspace.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("workspace still exists after Close: %v", err)
+	}
+}
+
+func TestStageHonorsCanceledContext(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := Stage(ctx, root, parent, "source.txt", patchvalidator.Candidate{})
+	if err == nil {
+		t.Fatal("expected canceled context to stop staging")
+	}
+	entries, readErr := os.ReadDir(parent)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("canceled staging created artifacts: %v", entries)
+	}
+}
