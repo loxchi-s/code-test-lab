@@ -187,6 +187,50 @@ func TestStageRejectsSymlinks(t *testing.T) {
 	}
 }
 
+func TestStageRejectsTraversalBeforeCreatingWorkspace(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	candidate := patchvalidator.Candidate{}
+	_, err := Stage(context.Background(), root, parent, "../outside.go", candidate)
+	if err == nil {
+		t.Fatal("expected traversal path to be rejected")
+	}
+	entries, readErr := os.ReadDir(parent)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("invalid path created a staging artifact: %v", entries)
+	}
+}
+
+func TestStageRejectsTamperedCandidateAndCleansWorkspace(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	original := "old source"
+	if err := os.WriteFile(filepath.Join(root, "source.go"), []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := patchvalidator.BuildCandidate(original, patchvalidator.Patch{
+		Old: "old", New: "new",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate.UpdatedSource = "tampered"
+	_, err = Stage(context.Background(), root, parent, "source.go", candidate)
+	if err == nil || !strings.Contains(err.Error(), "candidate content hash") {
+		t.Fatalf("expected tampered candidate rejection, got %v", err)
+	}
+	entries, readErr := os.ReadDir(parent)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("rejected candidate left staging artifacts: %v", entries)
+	}
+}
+
 func TestStageRejectsStagingParentInsideSource(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "source.txt")
