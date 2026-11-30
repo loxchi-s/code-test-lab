@@ -158,6 +158,12 @@ jobs:
             exit 1
           fi
 
+      - name: Run seccomp kernel integration with explicit evidence
+        run: go test -v -count=1 -run '^TestKernelFilterInSubprocess
+      - name: Run static analysis
+        run: go vet ./...
+ ./internal/securityprofile
+
       - name: Run unit tests with race detector
         run: go test -race -count=1 ./...
 
