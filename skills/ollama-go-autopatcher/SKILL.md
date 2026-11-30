@@ -28,16 +28,19 @@ standard-library-only module. Current packages cover bounded log cleanup,
 coarse deterministic error classification/fingerprinting, Go/Python
 source-location parsing with workspace containment checks, strict `<old>/<new>`
 envelope parsing, in-memory unique-match candidate generation with SHA-256
-hashes, stale-snapshot validation, and a fail-closed prompt budget package.
-The prompt budget package requires a model-compatible token estimator; no
-production tokenizer adapter is implemented yet. Unit tests are included beside
-each package, and a dedicated GitHub
+hashes, stale-snapshot validation, a fail-closed prompt budget package, and a
+loopback-only Ollama `/api/generate` adapter with bounded I/O and token-usage
+checks. The prompt budget package requires a conservative model-compatible
+token estimator; no production tokenizer adapter is implemented yet, so
+inference must remain disabled. Unit tests are included beside each package,
+and a dedicated GitHub
 Actions workflow runs race-enabled tests, `go vet`, and formatting checks.
 
-This is not yet a complete auto-patcher. GitHub log acquisition, Ollama
-transport, prompt budgeting, stale-source revalidation, staged file writes,
-isolated verification, evidence persistence, and publication adapters remain
-unimplemented. The current validator never writes files or runs commands. Do
+This is not yet a complete auto-patcher. GitHub log acquisition, a production tokenizer adapter, stale-source
+revalidation, staged file writes, isolated verification, evidence persistence,
+and publication adapters remain unimplemented. The current validator never
+writes files or runs commands. The Ollama adapter rejects inference unless a
+budgeted prompt with tokenizer provenance is supplied. Do
 not describe the current core as end-to-end or verified until the workflow
 results are available.
 
