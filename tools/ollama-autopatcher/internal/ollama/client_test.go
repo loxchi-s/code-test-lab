@@ -185,11 +185,15 @@ func TestGenerateReturnsTelemetryForLengthTruncation(t *testing.T) {
 	}))
 	defer server.Close()
 	client, err := NewClient(server.URL, 5*time.Second)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer client.Close()
 
 	got, err := client.Generate(context.Background(), "model:latest", validPrompt())
-	if err == nil { t.Fatal("expected incomplete inference error") }
+	if err == nil {
+		t.Fatal("expected incomplete inference error")
+	}
 	if got.Model != "model:latest" || got.PromptTokens != 10 || got.GeneratedTokens != 3 ||
 		got.DoneReason != "length" || got.TotalDuration != 900 || got.LoadDuration != 100 ||
 		got.PromptEvalDuration != 300 || got.EvalDuration != 500 {
