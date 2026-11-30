@@ -6,8 +6,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/modeltokenizer"
-	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
 )
 
@@ -18,7 +16,7 @@ const (
 
 // ModelInspector is the read-only port used to inspect the installed model.
 type ModelInspector interface {
-	Inspect(ctx context.Context, model string) (ollama.ModelInfo, error)
+	Inspect(ctx context.Context, model string) (ModelSnapshot, error)
 }
 
 // TemplateRenderer must render the exact inspected Ollama template semantics.
@@ -35,7 +33,24 @@ type ModelBoundEstimator interface {
 
 // Generator is the low-level Ollama generation port.
 type Generator interface {
-	Generate(ctx context.Context, model string, prompt promptbudget.Result) (ollama.Response, error)
+	Generate(ctx context.Context, model string, prompt promptbudget.Result) (GenerationResult, error)
+}
+
+// ModelSnapshot is the application-owned model metadata returned by the inspector port.
+type ModelSnapshot struct {
+	ModelTag      string
+	Digest        string
+	ContextLength int
+	Template      string
+}
+
+// GenerationResult is the application-owned result returned by the generator port.
+type GenerationResult struct {
+	Model           string
+	Text            string
+	PromptTokens    int
+	GeneratedTokens int
+	DoneReason      string
 }
 
 // PromptInput is the typed, untrusted content supplied to the renderer.
@@ -80,9 +95,9 @@ func New(
 
 // Generate enforces inspect -> identity validation -> render -> budget -> inference.
 // It never truncates prompt content and stops on any failed precondition.
-func (g *Gate) Generate(ctx context.Context, request Request) (ollama.Response, error) {
+func (g *Gate) Generate(ctx context.Context, request Request) (GenerationResult, error) {
 	if g == nil || isNil(g.inspector) || isNil(g.renderer) || isNil(g.estimator) || isNil(g.generator) {
-		return ollama.Response{}, fmt.Errorf("inference gate is not initialized")
+		return GenerationResult{}, fmt.Errorf("inference gate is not initialized")
 	}
 	if ctx == nil {
 		return ollama.Response{}, fmt.Errorf("inference context must not be nil")
@@ -159,5 +174,3 @@ func isNil(value any) bool {
 	}
 }
 
-// Compile-time assertion documents the production estimator adapter contract.
-var _ ModelBoundEstimator = (*modeltokenizer.Estimator)(nil)
