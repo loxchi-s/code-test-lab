@@ -200,7 +200,8 @@ def validate_assessments(assessments: Any) -> None:
         if (
             not isinstance(assessment, dict)
             or set(assessment) != {"status", "summary"}
-            or assessment.get("status") not in {"candidate_reported", "no_candidate"}
+            or not isinstance(assessment.get("status"), str)
+            or assessment["status"] not in {"candidate_reported", "no_candidate"}
             or not isinstance(assessment.get("summary"), str)
             or not assessment["summary"].strip()
             or len(assessment["summary"]) > 300
