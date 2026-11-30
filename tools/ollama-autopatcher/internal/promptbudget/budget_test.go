@@ -141,6 +141,18 @@ func TestBuildRejectsPromptBeforeCallingEstimatorWhenByteBoundExceeded(t *testin
 	}
 }
 
+func TestBuildEnforcesFixedPreflightBoundForLargeContexts(t *testing.T) {
+	config := Config{NumCtx: maxContextSize, NumPredict: 1}
+	estimator := &countingEstimator{}
+	_, err := Build(strings.Repeat("x", maxPreflightBytes+1), config, estimator)
+	if err == nil {
+		t.Fatal("expected fixed preflight byte limit rejection")
+	}
+	if estimator.called {
+		t.Fatal("estimator must not run above the fixed preflight byte limit")
+	}
+}
+
 func TestBuildRejectsEmptyAndOversizedPrompt(t *testing.T) {
 	estimator := fixedEstimator{tokens: 1, name: "test"}
 	config := Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}
