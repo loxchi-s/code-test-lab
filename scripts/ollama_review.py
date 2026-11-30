@@ -267,7 +267,7 @@ def request_review(
             "format": JSON_SCHEMA,
             "options": {
                 "temperature": 0,
-                "num_ctx": 4096,
+                "num_ctx": 8192,
                 "num_predict": 1024,
                 "num_thread": 4,
             },
