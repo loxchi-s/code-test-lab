@@ -28,11 +28,11 @@ type Location struct {
 
 // Window contains a bounded source excerpt and its original line coordinates.
 type Window struct {
-	Path           string
-	StartLine      int
-	TargetLine     int
-	Text           string
-	SourceSHA256   string
+	Path         string
+	StartLine    int
+	TargetLine   int
+	Text         string
+	SourceSHA256 string
 }
 
 func ParseLocation(diagnostic string) (Location, error) {
