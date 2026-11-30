@@ -75,6 +75,49 @@ func TestStageCopiesRepositoryAndAppliesCandidateOnlyToStagedTree(t *testing.T) 
 	}
 }
 
+func TestStagePreservesReadOnlyTargetPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX read-only permission semantics are not portable to Windows")
+	}
+	root := t.TempDir()
+	parent := t.TempDir()
+	original := "old source"
+	target := filepath.Join(root, "readonly.go")
+	if err := os.WriteFile(target, []byte(original), 0444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0444); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := patchvalidator.BuildCandidate(original, patchvalidator.Patch{
+		Old: "old", New: "new",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := Stage(context.Background(), root, parent, "readonly.go", candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+
+	stagedPath := filepath.Join(workspace.Path(), "readonly.go")
+	content, err := os.ReadFile(stagedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "new source" {
+		t.Fatalf("unexpected staged content: %q", content)
+	}
+	info, err := os.Stat(stagedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0444 {
+		t.Fatalf("staged permissions = %o, want 444", info.Mode().Perm())
+	}
+}
+
 func TestStageRejectsSymlinks(t *testing.T) {
 	root := t.TempDir()
 	parent := t.TempDir()
