@@ -14,16 +14,16 @@ var (
 )
 
 const (
-	maxLogBytes = 4 << 20
+	maxLogBytes      = 4 << 20
 	maxRetainedLines = 5000
 )
 
 var noise = map[string]struct{}{
-	"complete job":                {},
-	"post job cleanup":            {},
+	"complete job":                 {},
+	"post job cleanup":              {},
 	"cleaning up orphan processes": {},
-	"finishing: set up job":       {},
-	"post checkout":               {},
+	"finishing: set up job":        {},
+	"post checkout":                 {},
 }
 
 func Clean(input string, maxLines int) (string, error) {
