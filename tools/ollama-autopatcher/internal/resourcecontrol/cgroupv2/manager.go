@@ -87,6 +87,9 @@ func (m *Manager) Create(ctx context.Context, id string, limits resourcecontrol.
 		{"pids.max", strconv.FormatInt(limits.PidsMax, 10)},
 	}
 	for _, setting := range settings {
+		if err := ctx.Err(); err != nil {
+			return nil, g.rollback(err)
+		}
 		if err := m.fs.WriteFile(join(path, setting.file), []byte(setting.value), 0); err != nil {
 			return nil, g.rollback(fmt.Errorf("write %s: %w", setting.file, err))
 		}
@@ -97,6 +100,9 @@ func (m *Manager) Create(ctx context.Context, id string, limits resourcecontrol.
 		if strings.TrimSpace(string(actual)) != setting.value {
 			return nil, g.rollback(fmt.Errorf("%w: %s read-back mismatch", ErrUnavailable, setting.file))
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, g.rollback(err)
 	}
 	return g, nil
 }

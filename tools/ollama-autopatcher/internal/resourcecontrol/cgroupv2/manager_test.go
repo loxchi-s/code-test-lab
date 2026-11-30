@@ -43,7 +43,11 @@ func fixture(t *testing.T) (string, *Manager) {
 	}
 	write("cgroup.controllers", "cpu memory pids")
 	write("cgroup.subtree_control", "cpu memory pids")
-	m := &Manager{root: root, fs: testFS{FileSystem: osFileSystem{}, root: root}}
+	fs := testFS{FileSystem: osFileSystem{}, root: root}
+	m, err := New(root, fs)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
 	return root, m
 }
 
@@ -138,6 +142,106 @@ func TestAttachVerifiesMembershipAndRemoveRequiresEmptyGroup(t *testing.T) {
 	}
 	if err := group.Remove(); err != nil {
 		t.Fatalf("Remove() after emptying group: %v", err)
+	}
+}
+
+
+type nonCgroupFS struct{ FileSystem }
+
+func (nonCgroupFS) IsCgroup2(string) (bool, error) { return false, nil }
+
+type faultFS struct {
+	FileSystem
+	writePath    string
+	writeErr     error
+	mismatchPath string
+	removeErr    error
+}
+
+func (f faultFS) WriteFile(name string, data []byte, perm os.FileMode) error {
+	if f.writePath != "" && strings.HasSuffix(name, f.writePath) {
+		return f.writeErr
+	}
+	return f.FileSystem.WriteFile(name, data, perm)
+}
+
+func (f faultFS) ReadFile(name string) ([]byte, error) {
+	if f.mismatchPath != "" && strings.HasSuffix(name, f.mismatchPath) {
+		return []byte("unexpected"), nil
+	}
+	return f.FileSystem.ReadFile(name)
+}
+
+func (f faultFS) Remove(name string) error {
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	return f.FileSystem.Remove(name)
+}
+
+func TestNewRejectsNonCgroupFilesystem(t *testing.T) {
+	root := t.TempDir()
+	_, err := New(root, nonCgroupFS{FileSystem: osFileSystem{}})
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("New() error = %v, want ErrUnavailable", err)
+	}
+}
+
+func TestNewRejectsSymlinkRoot(t *testing.T) {
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "cgroup-link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New(link, osFileSystem{})
+	if !errors.Is(err, ErrUnsafePath) {
+		t.Fatalf("New() error = %v, want ErrUnsafePath", err)
+	}
+}
+
+func TestCreateRollsBackAfterLimitWriteFailure(t *testing.T) {
+	root, _ := fixture(t)
+	base := materializingFS{FileSystem: testFS{FileSystem: osFileSystem{}, root: root}, root: root}
+	m, err := New(root, faultFS{FileSystem: base, writePath: "memory.max", writeErr: os.ErrPermission})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(context.Background(), "job-write-fail", validLimits())
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("Create() error = %v, want permission error", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(root, "job-write-fail")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("failed group remains after rollback: stat error = %v", statErr)
+	}
+}
+
+func TestCreateRollsBackAfterReadBackMismatch(t *testing.T) {
+	root, _ := fixture(t)
+	base := materializingFS{FileSystem: testFS{FileSystem: osFileSystem{}, root: root}, root: root}
+	m, err := New(root, faultFS{FileSystem: base, mismatchPath: "memory.max"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(context.Background(), "job-readback-fail", validLimits())
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Create() error = %v, want ErrUnavailable", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(root, "job-readback-fail")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("failed group remains after rollback: stat error = %v", statErr)
+	}
+}
+
+func TestCreateReportsRollbackFailure(t *testing.T) {
+	root, _ := fixture(t)
+	base := materializingFS{FileSystem: testFS{FileSystem: osFileSystem{}, root: root}, root: root}
+	rollbackErr := errors.New("rollback denied")
+	m, err := New(root, faultFS{FileSystem: base, writePath: "memory.max", writeErr: os.ErrPermission, removeErr: rollbackErr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Create(context.Background(), "job-rollback-fail", validLimits())
+	if !errors.Is(err, os.ErrPermission) || !errors.Is(err, rollbackErr) {
+		t.Fatalf("Create() error = %v, want write and rollback errors", err)
 	}
 }
 
