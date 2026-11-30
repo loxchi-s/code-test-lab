@@ -1,6 +1,6 @@
 # Ollama Auto-Patcher Go Core
 
-This is a standalone Go module for deterministic, CPU-only triage. It is intentionally isolated from the repository's Python package.
+This is a standalone Go 1.27 module for deterministic, CPU-only triage. It is intentionally isolated from the repository's Python package.
 
 ## Current scope
 
