@@ -152,7 +152,7 @@ jobs:
       - name: Verify formatting of changed Go files
         shell: bash
         run: |
-          mapfile -t files < <(git diff --name-only HEAD^ HEAD -- '*.go')
+          mapfile -t files < <(git diff --name-only HEAD^ HEAD -- '*.go' | sed 's#^tools/ollama-autopatcher/##')
           if (( ${#files[@]} == 0 )); then
             echo "No Go files changed in this commit"
             exit 0
