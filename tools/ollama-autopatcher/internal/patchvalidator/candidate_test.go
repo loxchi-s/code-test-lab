@@ -67,3 +67,37 @@ func TestBuildCandidateRejectsInvalidUTF8(t *testing.T) {
 		t.Fatal("expected invalid UTF-8 source to be rejected")
 	}
 }
+
+func TestValidateSnapshotAcceptsUnchangedSource(t *testing.T) {
+	source := "before\nold\nafter\n"
+	candidate, err := BuildCandidate(source, Patch{Old: "old", New: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSnapshot(source, candidate); err != nil {
+		t.Fatalf("unchanged source rejected: %v", err)
+	}
+}
+
+func TestValidateSnapshotRejectsStaleSource(t *testing.T) {
+	source := "before\nold\nafter\n"
+	candidate, err := BuildCandidate(source, Patch{Old: "old", New: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSnapshot(source+"concurrent edit", candidate); err == nil {
+		t.Fatal("expected stale source to be rejected")
+	}
+}
+
+func TestValidateSnapshotRejectsCandidateMutation(t *testing.T) {
+	source := "before\nold\nafter\n"
+	candidate, err := BuildCandidate(source, Patch{Old: "old", New: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate.UpdatedSource += "tampered"
+	if err := ValidateSnapshot(source, candidate); err == nil {
+		t.Fatal("expected candidate hash mismatch")
+	}
+}
