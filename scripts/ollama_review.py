@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 MAX_DIFF_BYTES = 49_152
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_FINDINGS = 5
-MAX_RETRIES = 1
+MAX_RETRIES = 0
 FINDING_TEXT_LIMITS = {"title": 120, "file": 500, "rationale": 400, "recommendation": 400}
 CATEGORIES = {"modularity", "boundaries", "coupling", "cohesion", "testability"}
 SEVERITIES = {"critical", "high", "medium", "low", "info"}
@@ -266,10 +266,15 @@ def request_review(
             "stream": False,
             "format": JSON_SCHEMA,
             "options": {
-                "temperature": 0,
-                "num_ctx": 8192,
-                "num_predict": 1024,
+                "temperature": 0.1,
+                "top_p": 0.3,
+                "top_k": 15,
+                "repeat_penalty": 1.1,
+                "repeat_last_n": 64,
+                "num_ctx": 16384,
+                "num_predict": 768,
                 "num_thread": 4,
+                "stop": ["<|im_end|>"],
             },
         }
         request = Request(
