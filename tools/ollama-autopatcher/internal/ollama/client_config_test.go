@@ -21,7 +21,8 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 		}
 		options := request.Options
 		if options.Temperature != 0.1 || options.TopP != 0.3 || options.TopK != 15 ||
-			options.RepeatPenalty != 1.1 || options.RepeatLastN != 64 || options.NumThread != 4 {
+			options.RepeatPenalty != 1.1 || options.RepeatLastN != 64 || options.NumThread != 4 ||
+			len(options.Stop) != 1 || options.Stop[0] != "<|im_end|>" {
 			t.Errorf("sampling options mismatch: %+v", options)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -48,7 +49,7 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 	}
 	got, err := client.GenerateWithConfig(context.Background(), "qwen2.5-coder:1.5b", prompt, GenerateConfig{
 		Temperature: 0.1, TopP: 0.3, TopK: 15,
-		RepeatPenalty: 1.1, RepeatLastN: 64, NumThread: 4,
+		RepeatPenalty: 1.1, RepeatLastN: 64, NumThread: 4, Stop: []string{"<|im_end|>"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +68,8 @@ func TestGenerateWithConfigRejectsInvalidOptions(t *testing.T) {
 		{Temperature: 0.1, RepeatPenalty: 0.01},
 		{Temperature: 0.1, RepeatPenalty: 1.1, RepeatLastN: -1},
 		{Temperature: 0.1, RepeatPenalty: 1.1, NumThread: 2048},
+		{Temperature: 0.1, RepeatPenalty: 1.1, Stop: []string{""}},
+		{Temperature: 0.1, RepeatPenalty: 1.1, Stop: []string{"<|im_end|>", "<|im_end|>"}},
 	}
 	client, err := NewClient("http://127.0.0.1:11434", time.Second)
 	if err != nil {

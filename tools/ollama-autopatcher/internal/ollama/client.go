@@ -44,6 +44,7 @@ type GenerateConfig struct {
 	RepeatPenalty float64
 	RepeatLastN   int
 	NumThread     int
+	Stop          []string
 }
 
 // Response contains model output, server-reported token usage, and phase timings.
@@ -162,6 +163,7 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 			RepeatPenalty: config.RepeatPenalty,
 			RepeatLastN:   config.RepeatLastN,
 			NumThread:     config.NumThread,
+			Stop:          config.Stop,
 		},
 	}
 	body, err := json.Marshal(payload)
@@ -237,6 +239,19 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 }
 
 func validateGenerateConfig(config GenerateConfig) error {
+	if len(config.Stop) > 8 {
+		return fmt.Errorf("at most 8 stop sequences are allowed")
+	}
+	seenStops := make(map[string]struct{}, len(config.Stop))
+	for _, stop := range config.Stop {
+		if strings.TrimSpace(stop) == "" || len(stop) > 128 {
+			return fmt.Errorf("stop sequences must contain 1 to 128 non-whitespace bytes")
+		}
+		if _, exists := seenStops[stop]; exists {
+			return fmt.Errorf("duplicate stop sequence %q", stop)
+		}
+		seenStops[stop] = struct{}{}
+	}
 	if math.IsNaN(config.Temperature) || math.IsInf(config.Temperature, 0) ||
 		math.IsNaN(config.TopP) || math.IsInf(config.TopP, 0) ||
 		math.IsNaN(config.RepeatPenalty) || math.IsInf(config.RepeatPenalty, 0) ||
@@ -288,7 +303,8 @@ type generateOptions struct {
 	TopK          int     `json:"top_k,omitempty"`
 	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
 	RepeatLastN   int     `json:"repeat_last_n,omitempty"`
-	NumThread     int     `json:"num_thread,omitempty"`
+	NumThread     int      `json:"num_thread,omitempty"`
+	Stop          []string `json:"stop,omitempty"`
 }
 
 type generateResponse struct {

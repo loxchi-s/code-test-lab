@@ -50,6 +50,7 @@ Defaults match the current Qwen2.5-Coder test profile:
 - top_k: 15
 - repeat_penalty: 1.1
 - repeat_last_n: 64
+- stop: `<|im_end|>`
 - num_thread: 4
 - hidden template reserve: 1,024 tokens
 - safety reserve: 256 tokens

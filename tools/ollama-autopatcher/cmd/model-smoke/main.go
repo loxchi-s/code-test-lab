@@ -24,7 +24,8 @@ type report struct {
 	NumCtx                int     `json:"num_ctx"`
 	NumPredict            int     `json:"num_predict"`
 	Attempts              int     `json:"attempts"`
-	RetryCount            int     `json:"retry_count"`
+	RetryCount            int      `json:"retry_count"`
+	StopSequences         []string `json:"stop_sequences"`
 	WallDurationMS        int64   `json:"wall_duration_ms"`
 	TotalDurationMS       float64 `json:"total_duration_ms"`
 	LoadDurationMS        float64 `json:"load_duration_ms"`
@@ -61,6 +62,7 @@ func main() {
 		repeatPenalty   = flag.Float64("repeat-penalty", 1.1, "repeat penalty")
 		repeatLastN     = flag.Int("repeat-last-n", 64, "repeat penalty lookback")
 		numThread       = flag.Int("num-thread", 4, "CPU threads")
+		stopSequence    = flag.String("stop", "<|im_end|>", "model stop sequence")
 	)
 	flag.Parse()
 
@@ -116,6 +118,7 @@ func main() {
 		RepeatPenalty: *repeatPenalty,
 		RepeatLastN:   *repeatLastN,
 		NumThread:     *numThread,
+		Stop:          []string{*stopSequence},
 	}
 	started := time.Now()
 	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
@@ -135,6 +138,7 @@ func main() {
 		NumPredict:            budget.NumPredict,
 		Attempts:              1,
 		RetryCount:            0,
+		StopSequences:         config.Stop,
 		WallDurationMS:        wallDuration.Milliseconds(),
 		TotalDurationMS:       nsToMS(result.TotalDuration),
 		LoadDurationMS:        nsToMS(result.LoadDuration),
