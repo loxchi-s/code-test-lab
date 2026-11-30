@@ -12,7 +12,7 @@ var (
 	ErrInvalidPID    = errors.New("invalid process ID")
 )
 
-// Limits are hard cgroup v2 limits. All values must be positive.
+// Limits are hard cgroup v2 limits. Swap may be zero; other limits must be positive.
 type Limits struct {
 	MemoryBytes     int64
 	MemorySwapBytes int64

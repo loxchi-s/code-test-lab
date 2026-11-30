@@ -71,7 +71,22 @@ A runnable profile must establish all of the following before untrusted argv is 
 
 Do not start the untrusted command and move it into a cgroup afterward: it could fork before the move and escape the intended resource limits.
 
-The launcher must hold the sandbox before command execution, place the complete launcher process in the delegated cgroup, verify membership, and only then release the start barrier. Bubblewrap exposes a blocking file-descriptor option, but the exact process/fork sequence and cgroup inheritance must be verified against the pinned Bubblewrap version. If the barrier cannot prove that every process capable of launching the command is already constrained, the adapter must not run the command.
+### Bubblewrap v0.11.1 source-order evidence
+
+The pinned Bubblewrap v0.11.1 source was inspected at [bubblewrap.c](https://github.com/containers/bubblewrap/blob/v0.11.1/bubblewrap.c):
+
+1. In privileged mode, Bubblewrap forks an unprivileged setup helper while constructing the new root. The privileged parent completes the privileged-operation protocol and waits for that helper with `waitpid` before continuing.
+2. After namespace/root setup, it drops capabilities/privileges.
+3. It handles `--block-fd` by reading one byte from the supplied descriptor.
+4. Only after that read does it reach the `fork()` used to create the PID-namespace init process (when not using `--as-pid-1`).
+
+The documented `--block-fd` contract is “Block the sandbox on reading from FD until some data is available” ([Bubblewrap manual](https://manpages.debian.org/bookworm/bubblewrap/bwrap.1.en.html)). Go's `os/exec.Cmd.ExtraFiles` can pass a pipe endpoint to the child as descriptor 3+i ([Go os/exec documentation](https://pkg.go.dev/os/exec#Cmd)).
+
+This source ordering supports the following proposed handoff for the pinned version: start the trusted Bubblewrap process with `--block-fd`; keep the write end of the pipe in the supervisor; attach the host PID of the blocked Bubblewrap process to the delegated cgroup; read back membership; then write one byte to release the gate. The later PID-namespace init and sandbox command processes are forked after release and should inherit the cgroup membership.
+
+This is source-order evidence, not yet runtime proof. The adapter must still verify the exact binary version/hash, inherited descriptor mapping, host PID identity, process membership after release, and cgroup inheritance for the child/descendants. Any mismatch, early exit, failed membership check, or ambiguous release must abort and reap the launcher; there is no unblocked fallback.
+
+The `internal/startbarrier` package currently implements only the application orchestration contract: start blocked -> attach -> independently verify -> release. Its tests use fakes and do not establish that Bubblewrap's runtime behavior or kernel cgroup inheritance works on a runner.
 
 A cgroup v2 `cgroup.kill` interface should be used for whole-cgroup termination when available. Otherwise, the implementation needs a separately proven PID-namespace teardown strategy; killing only the direct child is insufficient.
 
@@ -140,13 +155,13 @@ The capability step is intentionally read-only and is only a preliminary report.
 
 ## Current gaps
 
-- Candidate staging now excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
-- The read-only Linux capability report exists in the Go workflow, but privileged/delegated cgroup capability and Bubblewrap privilege mode remain unverified.
-- There is no Bubblewrap adapter or reviewed seccomp profile.
-- There is no cgroup v2 adapter or verified delegated-resource management.
-- There is no process runner, bounded process-output collector, or descendant teardown implementation.
-- The current runner evidence does not yet satisfy the required isolation profile: unprivileged user-namespace creation failed, and the workflow user's current cgroup directory is not writable. The Bubblewrap smoke test result does not resolve either gap.
-- No untrusted repository command may run until all acceptance criteria are implemented and exercised on the actual Linux execution host.
+- Candidate staging excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
+- The cgroup v2 resource-control port and adapter are implemented with filesystem-contract tests. The tests do not prove kernel enforcement, real cgroup delegation, or race-free path handling.
+- The `internal/startbarrier` application coordinator is implemented and unit-tested with fakes. No Bubblewrap launcher adapter currently implements its `Launcher` and `BlockedProcess` contracts.
+- The read-only Linux capability report exists in the Go workflow, but the observed runner does not provide the required delegated child controllers. Bubblewrap namespace smoke-test success does not prove the full namespace/mount profile.
+- There is no reviewed seccomp profile or verified Bubblewrap mount-plan adapter.
+- There is no process runner, bounded process-output collector, or proven descendant teardown implementation.
+- The current runner evidence does not yet satisfy the required isolation profile. No untrusted repository command may run until all acceptance criteria are implemented and exercised on the actual Linux execution host.
 
 ## References
 
