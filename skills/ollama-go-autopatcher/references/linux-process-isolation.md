@@ -31,6 +31,7 @@ The pure Go package `internal/isolationpolicy` defines `MountPlan`, `ReadOnlyMou
 The current validator enforces:
 - 1–32 runtime mounts.
 - Runtime targets limited to `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/opt`, `/etc/ssl`, and `/etc/alternatives` (or descendants).
+- Runtime sources restricted to those same trusted runtime roots or `/nix/store` (or descendants); temporary paths and general host directories are rejected as runtime sources.
 - No duplicate or ancestor/descendant-overlapping mount targets.
 - A fixed workspace target of `/workspace` and tmpfs target of `/tmp`.
 - Absolute, non-root, lexically clean source paths.
