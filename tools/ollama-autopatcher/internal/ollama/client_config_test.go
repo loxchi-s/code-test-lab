@@ -63,9 +63,9 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 func TestGenerateWithConfigPreservesExplicitZeroRepeatLastN(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]json.RawMessage
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil { t.Fatal(err) }
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil { t.Errorf("decode request: %v", err); return }
 		var options map[string]json.RawMessage
-		if err := json.Unmarshal(payload["options"], &options); err != nil { t.Fatal(err) }
+		if err := json.Unmarshal(payload["options"], &options); err != nil { t.Errorf("decode options: %v", err); return }
 		value, exists := options["repeat_last_n"]
 		if !exists || string(value) != "0" {
 			t.Errorf("explicit zero repeat_last_n was omitted or changed: %s", value)
