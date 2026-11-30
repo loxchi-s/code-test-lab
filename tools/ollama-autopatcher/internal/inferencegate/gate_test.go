@@ -3,7 +3,6 @@ package inferencegate
 import (
 	"context"
 	"errors"
-	"reflect"
 	"testing"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
@@ -167,9 +166,3 @@ func TestNewRejectsNilDependencies(t *testing.T) {
 	}
 }
 
-func TestPromptInputIsPassedToRendererWithoutMutation(t *testing.T) {
-	input := PromptInput{System: "system", User: "user"}
-	if !reflect.DeepEqual(input, PromptInput{System: "system", User: "user"}) {
-		t.Fatal("unexpected prompt input mutation")
-	}
-}
