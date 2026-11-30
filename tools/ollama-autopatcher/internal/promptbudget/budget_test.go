@@ -1,0 +1,98 @@
+package promptbudget
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+type fixedEstimator struct {
+	tokens int
+	err    error
+	name   string
+}
+
+func (e fixedEstimator) EstimateTokens(string) (int, error) {
+	return e.tokens, e.err
+}
+
+func (e fixedEstimator) Name() string {
+	return e.name
+}
+
+func TestBuildAcceptsPromptWithinNinetyPercentAndCapacity(t *testing.T) {
+	prompt := "keep every byte"
+	got, err := Build(prompt, Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128},
+		fixedEstimator{tokens: 2944, name: "test-tokenizer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Prompt != prompt {
+		t.Fatal("prompt content was changed")
+	}
+	if got.MaxInputTokens != 2944 || got.EstimatedInputTokens != 2944 {
+		t.Fatalf("unexpected budget result: %+v", got)
+	}
+}
+
+func TestBuildRejectsPromptAboveInputBudget(t *testing.T) {
+	_, err := Build("prompt", Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128},
+		fixedEstimator{tokens: 2945, name: "test-tokenizer"})
+	if err == nil || !strings.Contains(err.Error(), "refusing to truncate") {
+		t.Fatalf("expected fail-closed budget rejection, got %v", err)
+	}
+}
+
+func TestBuildRejectsUnavailableEstimator(t *testing.T) {
+	_, err := Build("prompt", Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}, nil)
+	if !errors.Is(err, ErrEstimatorUnavailable) {
+		t.Fatalf("expected ErrEstimatorUnavailable, got %v", err)
+	}
+}
+
+func TestBuildRejectsEstimatorFailure(t *testing.T) {
+	estimatorErr := errors.New("tokenizer unavailable")
+	_, err := Build("prompt", Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128},
+		fixedEstimator{err: estimatorErr, name: "test-tokenizer"})
+	if err == nil || !errors.Is(err, estimatorErr) {
+		t.Fatalf("expected estimator error to propagate, got %v", err)
+	}
+}
+
+func TestBuildRejectsInvalidEstimatorResults(t *testing.T) {
+	cases := []fixedEstimator{
+		{tokens: 0, name: "zero"},
+		{tokens: -1, name: "negative"},
+		{tokens: 1, name: ""},
+	}
+	for _, estimator := range cases {
+		if _, err := Build("prompt", Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}, estimator); err == nil {
+			t.Fatalf("expected estimator result to be rejected: %+v", estimator)
+		}
+	}
+}
+
+func TestBuildRejectsInvalidContextConfiguration(t *testing.T) {
+	configs := []Config{
+		{NumCtx: 0, NumPredict: 1, SafetyReserve: 0},
+		{NumCtx: 4096, NumPredict: 0, SafetyReserve: 0},
+		{NumCtx: 4096, NumPredict: 4096, SafetyReserve: 0},
+		{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 3072},
+	}
+	for _, config := range configs {
+		if _, err := Build("prompt", config, fixedEstimator{tokens: 1, name: "test"}); err == nil {
+			t.Fatalf("expected invalid config to be rejected: %+v", config)
+		}
+	}
+}
+
+func TestBuildRejectsEmptyAndOversizedPrompt(t *testing.T) {
+	estimator := fixedEstimator{tokens: 1, name: "test"}
+	config := Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}
+	if _, err := Build("  \n", config, estimator); err == nil {
+		t.Fatal("expected empty prompt rejection")
+	}
+	if _, err := Build(strings.Repeat("x", maxPromptBytes+1), config, estimator); err == nil {
+		t.Fatal("expected oversized prompt rejection")
+	}
+}
