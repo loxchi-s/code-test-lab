@@ -118,11 +118,13 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/run_benchmark.py" <<'PY'
           import json
+          import os
           import statistics
           import sys
           import time
           import unittest
 
+          sys.path.insert(0, os.getcwd())
           durations = []
           test_count = 0
           for iteration in range(5):
