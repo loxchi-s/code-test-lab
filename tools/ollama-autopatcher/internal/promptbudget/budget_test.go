@@ -78,6 +78,7 @@ func TestBuildRejectsInvalidContextConfiguration(t *testing.T) {
 		{NumCtx: 4096, NumPredict: 0, SafetyReserve: 0},
 		{NumCtx: 4096, NumPredict: 4096, SafetyReserve: 0},
 		{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 3072},
+		{NumCtx: 4096, NumPredict: int(^uint(0) >> 1), SafetyReserve: 128},
 	}
 	for _, config := range configs {
 		if _, err := Build("prompt", config, fixedEstimator{tokens: 1, name: "test"}); err == nil {
