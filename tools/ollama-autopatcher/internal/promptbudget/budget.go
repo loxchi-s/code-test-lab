@@ -50,8 +50,8 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 	if config.NumCtx < 1 || config.NumCtx > maxContextSize {
 		return Result{}, fmt.Errorf("num_ctx must be between 1 and %d", maxContextSize)
 	}
-	if config.NumPredict < 1 || config.SafetyReserve < 0 ||
-		config.NumPredict+config.SafetyReserve >= config.NumCtx {
+	if config.NumPredict < 1 || config.NumPredict >= config.NumCtx ||
+		config.SafetyReserve < 0 || config.SafetyReserve >= config.NumCtx-config.NumPredict {
 		return Result{}, fmt.Errorf("invalid output or safety reserve for context size")
 	}
 	if estimator == nil {
