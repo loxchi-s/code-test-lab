@@ -43,6 +43,7 @@ type GenerateConfig struct {
 	TopK          int
 	RepeatPenalty float64
 	RepeatLastN   int
+	omitRepeatLastN bool
 	NumThread     int
 	Stop          []string
 }
@@ -129,7 +130,7 @@ func (c *Client) Close() {
 
 // Generate preserves the core's deterministic zero-temperature behavior.
 func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget.Result) (Response, error) {
-	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0, RepeatPenalty: 1.1})
+	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0, RepeatPenalty: 1.1, omitRepeatLastN: true})
 }
 
 // GenerateWithConfig sends exactly one inference request. It never retries.
@@ -161,7 +162,7 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 			TopP:          config.TopP,
 			TopK:          config.TopK,
 			RepeatPenalty: config.RepeatPenalty,
-			RepeatLastN:   config.RepeatLastN,
+			RepeatLastN:   optionalInt(config.RepeatLastN, !config.omitRepeatLastN),
 			NumThread:     config.NumThread,
 			Stop:          config.Stop,
 		},
@@ -199,8 +200,9 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 	if err := json.Unmarshal(responseBody, &envelope); err != nil {
 		return Response{}, fmt.Errorf("decode Ollama response: %w", err)
 	}
+	response := responseFromEnvelope(envelope, model)
 	if !envelope.Done || envelope.DoneReason == "length" {
-		return Response{}, fmt.Errorf("Ollama response is incomplete")
+		return response, fmt.Errorf("Ollama response is incomplete")
 	}
 	if strings.TrimSpace(envelope.Response) == "" {
 		return Response{}, fmt.Errorf("Ollama returned an empty response")
@@ -221,21 +223,7 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 	if remaining < 0 || envelope.EvalCount > remaining {
 		return Response{}, fmt.Errorf("Ollama token usage exceeded the configured context")
 	}
-	responseModel := envelope.Model
-	if responseModel == "" {
-		responseModel = model
-	}
-	return Response{
-		Model:              responseModel,
-		Text:               envelope.Response,
-		PromptTokens:       envelope.PromptEvalCount,
-		GeneratedTokens:    envelope.EvalCount,
-		DoneReason:         envelope.DoneReason,
-		TotalDuration:      envelope.TotalDuration,
-		LoadDuration:       envelope.LoadDuration,
-		PromptEvalDuration: envelope.PromptEvalDuration,
-		EvalDuration:       envelope.EvalDuration,
-	}, nil
+	return response, nil
 }
 
 func validateGenerateConfig(config GenerateConfig) error {
@@ -288,6 +276,27 @@ func validateBudget(prompt promptbudget.Result) error {
 	return nil
 }
 
+func optionalInt(value int, include bool) *int {
+	if !include {
+		return nil
+	}
+	return &value
+}
+
+func responseFromEnvelope(envelope generateResponse, fallbackModel string) Response {
+	model := envelope.Model
+	if model == "" {
+		model = fallbackModel
+	}
+	return Response{
+		Model: model, Text: envelope.Response,
+		PromptTokens: envelope.PromptEvalCount, GeneratedTokens: envelope.EvalCount,
+		DoneReason: envelope.DoneReason, TotalDuration: envelope.TotalDuration,
+		LoadDuration: envelope.LoadDuration, PromptEvalDuration: envelope.PromptEvalDuration,
+		EvalDuration: envelope.EvalDuration,
+	}
+}
+
 type generateRequest struct {
 	Model   string          `json:"model"`
 	Prompt  string          `json:"prompt"`
@@ -302,7 +311,7 @@ type generateOptions struct {
 	TopP          float64  `json:"top_p,omitempty"`
 	TopK          int      `json:"top_k,omitempty"`
 	RepeatPenalty float64  `json:"repeat_penalty,omitempty"`
-	RepeatLastN   int      `json:"repeat_last_n,omitempty"`
+	RepeatLastN   *int     `json:"repeat_last_n,omitempty"`
 	NumThread     int      `json:"num_thread,omitempty"`
 	Stop          []string `json:"stop,omitempty"`
 }
