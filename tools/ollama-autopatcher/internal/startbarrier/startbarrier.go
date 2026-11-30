@@ -62,6 +62,9 @@ func Start(ctx context.Context, launcher Launcher, group resourcecontrol.Group) 
 		}
 		return nil, fmt.Errorf("%w: group returned nil launch target", ErrInvalidTarget)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(err, target.Close())
+	}
 
 	process, launchErr := launcher.StartBlocked(ctx, target)
 	closeErr := target.Close()
