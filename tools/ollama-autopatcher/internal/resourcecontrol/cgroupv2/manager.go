@@ -170,7 +170,7 @@ func (g *group) OpenLaunchTarget() (resourcecontrol.LaunchTarget, error) {
 	if err := g.checkFiles(); err != nil {
 		return nil, err
 	}
-	file, err := os.Open(g.path)
+	file, err := g.fs.OpenDirectory(g.path)
 	if err != nil {
 		return nil, fmt.Errorf("open cgroup launch target: %w", err)
 	}
