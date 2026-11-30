@@ -58,7 +58,7 @@ func TestBuildCandidateRejectsStaleSnapshotBeforePatchValidation(t *testing.T) {
 
 func TestBuildCandidateRejectsEmptyOrOversizedReaderOutput(t *testing.T) {
 	for name, source := range map[string][]byte{
-		"empty":    {},
+		"empty":     {},
 		"oversized": make([]byte, maxSourceBytes+1),
 	} {
 		t.Run(name, func(t *testing.T) {
