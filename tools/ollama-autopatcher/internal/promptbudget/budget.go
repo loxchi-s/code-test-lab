@@ -51,13 +51,13 @@ func (r Result) Verified() bool {
 
 func resultSeal(r Result) [32]byte {
 	payload, _ := json.Marshal(struct {
-		Prompt string
+		Prompt               string
 		EstimatedInputTokens int
-		MaxInputTokens int
-		NumCtx int
-		NumPredict int
-		SafetyReserve int
-		Estimator string
+		MaxInputTokens       int
+		NumCtx               int
+		NumPredict           int
+		SafetyReserve        int
+		Estimator            string
 	}{
 		r.Prompt, r.EstimatedInputTokens, r.MaxInputTokens, r.NumCtx,
 		r.NumPredict, r.SafetyReserve, r.Estimator,
