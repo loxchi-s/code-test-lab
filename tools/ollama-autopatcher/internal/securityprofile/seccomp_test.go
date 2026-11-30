@@ -110,6 +110,20 @@ func TestCompileArchitectureGuardAndDenyRules(t *testing.T) {
 	}
 }
 
+func TestCompileRejectsX32SyscallABI(t *testing.T) {
+	program, err := Compile(AMD64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const auditArchX8664 = uint32(0xc000003e)
+	for _, syscallNR := range []uint32{101, 999999} {
+		got := evaluate(t, program, auditArchX8664, x32SyscallBit|syscallNR, 0)
+		if got != seccompRetKillProcess {
+			t.Errorf("x32 syscall %#x action = %#x, want kill-process", syscallNR, got)
+		}
+	}
+}
+
 func TestCompileBlocksNamespaceFlagsInClone(t *testing.T) {
 	const cloneFlagsMask = uint32(0x00000080 | 0x00020000 | 0x02000000 | 0x04000000 |
 		0x08000000 | 0x10000000 | 0x20000000 | 0x40000000)
