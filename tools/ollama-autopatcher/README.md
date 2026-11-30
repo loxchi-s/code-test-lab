@@ -29,7 +29,7 @@ A non-empty `gofmt -d` result means formatting is not clean. The workflow can be
 
 ## CI evidence
 
-The latest implementation run [46333940264](https://github.com/loxchi-s/code-test-lab/actions/runs/46333940264) passed on commit `d1043c8e9f22e977fa1eb9ad94135a18da7e6895`. It completed Go formatting validation, race-enabled unit tests across all packages (including `candidateworkspace`), and `go vet ./...`. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is sealed against accidental field mutation, and the client rejects unverified result literals.
+The latest implementation run [46334806372](https://github.com/loxchi-s/code-test-lab/actions/runs/46334806372) passed on commit `01dc051933208c1851a4982657bd99dd64e6f865`. It completed Go formatting validation, race-enabled unit tests across all packages (including credential-path and secret-content exclusion tests), and `go vet ./...`. An earlier run on an intermediate commit failed the formatting gate; import ordering and struct alignment were corrected before this successful run. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is sealed against accidental field mutation, and the client rejects unverified result literals.
 
 ## Explicitly not implemented
 
@@ -41,8 +41,8 @@ There is no production tokenizer implementation, GitHub log-fetch adapter, proce
 
 ## Next implementation order
 
-1. Validate prompt budgeting and the Ollama adapter in GitHub Actions.
-2. Implement and independently verify a model-compatible conservative tokenizer adapter against the installed Ollama version; do not rely on an unmerged upstream endpoint proposal. Until then, inference remains blocked.
-3. Add isolated process execution with explicit OS-level resource limits, restricted filesystem/network access, bounded output, and cancellation. The candidate workspace is only a staging copy and is not a sandbox.
-4. Add evidence persistence only after the storage contract is designed.
-5. Consider publication adapters only behind a separate policy gate and explicit authorization.
+1. Implement and independently verify a model-compatible conservative tokenizer adapter against the installed Ollama version; do not rely on an unmerged upstream endpoint proposal. Until then, inference remains blocked.
+2. Run a read-only capability preflight on the intended Linux host for Bubblewrap, unprivileged namespaces, seccomp, and delegated cgroup v2 controllers. The architecture and acceptance criteria are in [the Linux process-isolation design](../../skills/ollama-go-autopatcher/references/linux-process-isolation.md).
+3. Implement the Bubblewrap and cgroup v2 adapters only after the preflight proves the required controls are available. Keep execution fail-closed; the candidate workspace is only a staging copy and is not a sandbox.
+4. Add adversarial process-isolation tests, bounded output collection, descendant cancellation, and evidence capture before enabling repository commands.
+5. Add evidence persistence only after the storage contract is designed; consider publication adapters only behind a separate policy gate and explicit authorization.
