@@ -70,13 +70,13 @@ func (l fakeLauncher) StartBlocked(_ context.Context, target resourcecontrol.Lau
 }
 
 type fakeGroup struct {
-	target         *fakeLaunchTarget
-	openErr        error
-	contains       bool
-	containsErr    error
-	afterOpen      func()
-	afterContains  func()
-	events         *[]string
+	target        *fakeLaunchTarget
+	openErr       error
+	contains      bool
+	containsErr   error
+	afterOpen     func()
+	afterContains func()
+	events        *[]string
 }
 
 func (g *fakeGroup) OpenLaunchTarget() (resourcecontrol.LaunchTarget, error) {
