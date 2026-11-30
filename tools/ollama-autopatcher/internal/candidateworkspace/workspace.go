@@ -23,10 +23,10 @@ const (
 
 // Workspace owns a private staged tree. Close removes the tree and is idempotent.
 type Workspace struct {
-	path      string
-	excluded  []Exclusion
-	once      sync.Once
-	err       error
+	path     string
+	excluded []Exclusion
+	once     sync.Once
+	err      error
 }
 
 // Exclusion describes a file or directory deliberately omitted from the staged copy.
@@ -65,8 +65,9 @@ func (w *Workspace) Close() error {
 // Stage copies a repository into a private temporary directory and applies the
 // validated candidate only to that copy. The original tree is never modified.
 //
-// Symlinks and special files are rejected; .git metadata is excluded. Resource
-// limits are fixed and deliberately conservative. stagingParent must be outside
+// Symlinks and special files are rejected; repository metadata and known
+// credential material are excluded. Resource limits are fixed and deliberately
+// conservative. stagingParent must be outside
 // sourceRoot; an empty parent uses the operating system temporary directory.
 func Stage(
 	ctx context.Context,
