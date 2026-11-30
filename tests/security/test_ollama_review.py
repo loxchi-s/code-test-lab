@@ -331,10 +331,16 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
     assert "docs/ollama-local-architecture-review.md" not in workflow_content
-    assert '"num_ctx": 8192' in script_content
-    assert '"num_predict": 1024' in script_content
+    assert '"num_ctx": 16384' in script_content
+    assert '"num_predict": 768' in script_content
     assert '"num_thread": 4' in script_content
-    assert "MAX_RETRIES = 1" in script_content
+    assert '"temperature": 0.1' in script_content
+    assert '"top_p": 0.3' in script_content
+    assert '"top_k": 15' in script_content
+    assert '"repeat_penalty": 1.1' in script_content
+    assert '"repeat_last_n": 64' in script_content
+    assert '"stop": ["<|im_end|>"]' in script_content
+    assert "MAX_RETRIES = 0" in script_content
     assert '"prompt_eval_count"' in script_content
     assert '"eval_duration"' in script_content
     assert '"type": "object"' in script_content
@@ -414,36 +420,13 @@ def test_validate_findings_accepts_all_five_model_declared_no_candidate_statuses
     assert rejected == 0
 
 
-def test_request_review_retries_invalid_structured_output_once_and_records_metrics(
+def test_request_review_uses_one_validated_inference_and_records_metrics(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     valid = _review_result([])
-    invalid = {"findings": [], "assessments": []}
-    responses = [
-        {
-            "response": json.dumps(invalid),
-            "done": True,
-            "prompt_eval_count": 10,
-            "eval_count": 20,
-            "total_duration": 100,
-            "prompt_eval_duration": 30,
-            "eval_duration": 70,
-        },
-        {
-            "response": json.dumps(valid),
-            "done": True,
-            "prompt_eval_count": 12,
-            "eval_count": 22,
-            "total_duration": 120,
-            "prompt_eval_duration": 35,
-            "eval_duration": 85,
-        },
-    ]
+    captured: list[bytes] = []
 
     class FakeResponse:
-        def __init__(self, payload: dict[str, object]) -> None:
-            self.payload = payload
-
         def __enter__(self) -> FakeResponse:
             return self
 
@@ -451,16 +434,24 @@ def test_request_review_retries_invalid_structured_output_once_and_records_metri
             return None
 
         def read(self, limit: int) -> bytes:
-            return json.dumps(self.payload).encode("utf-8")
+            return json.dumps({
+                "response": json.dumps(valid),
+                "done": True,
+                "prompt_eval_count": 10,
+                "eval_count": 20,
+                "total_duration": 100,
+                "prompt_eval_duration": 30,
+                "eval_duration": 70,
+            }).encode("utf-8")
 
     class FakeOpener:
         def __init__(self) -> None:
             self.calls = 0
 
         def open(self, request: object, timeout: int) -> FakeResponse:
-            payload = responses[self.calls]
             self.calls += 1
-            return FakeResponse(payload)
+            captured.append(request.data)  # type: ignore[attr-defined]
+            return FakeResponse()
 
     opener = FakeOpener()
     monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: opener)
@@ -469,15 +460,28 @@ def test_request_review_retries_invalid_structured_output_once_and_records_metri
         "qwen2.5-coder:1.5b",
         "review this diff",
     )
+    payload = json.loads(captured[0])
+    assert payload["options"] == {
+        "temperature": 0.1,
+        "top_p": 0.3,
+        "top_k": 15,
+        "repeat_penalty": 1.1,
+        "repeat_last_n": 64,
+        "num_ctx": 16384,
+        "num_predict": 768,
+        "num_thread": 4,
+        "stop": ["<|im_end|>"],
+    }
     assert result == valid
-    assert opener.calls == 2
-    assert metrics["attempts"] == 2
-    assert metrics["retry_count"] == 1
+    assert opener.calls == 1
+    assert metrics["attempts"] == 1
+    assert metrics["retry_count"] == 0
+    assert len(metrics["calls"]) == 1
     assert metrics["calls"][0]["prompt_eval_count"] == 10
-    assert metrics["calls"][1]["eval_count"] == 22
+    assert metrics["calls"][0]["eval_count"] == 20
 
 
-def test_request_review_fails_closed_after_one_retry(
+def test_request_review_fails_closed_without_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     invalid = {"findings": [], "assessments": []}
@@ -505,10 +509,10 @@ def test_request_review_fails_closed_after_one_retry(
 
     opener = FakeOpener()
     monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: opener)
-    with pytest.raises(ValueError, match="after 2 attempts"):
+    with pytest.raises(ValueError, match="after 1 attempts"):
         MODULE.request_review(
             "http://127.0.0.1:11434",
             "qwen2.5-coder:1.5b",
             "review this diff",
         )
-    assert opener.calls == 2
+    assert opener.calls == 1
