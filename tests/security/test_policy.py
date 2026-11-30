@@ -170,14 +170,15 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
     approved_options = {
         "--rm", "--network", "--read-only", "--tmpfs", "--memory", "--memory-swap",
         "--cpus", "--pids-limit", "--log-driver", "--log-opt", "--env",
-        "--cap-drop", "--security-opt", "--user", "--entrypoint", "--mount", "--mount",
+        "--cap-drop", "--security-opt", "--user", "--entrypoint", "--mount",
     }
     option_values: dict[str, list[str]] = {}
     index = 0
     while index < len(docker_options):
         option = _normalize_read_only_option(docker_options[index])
         assert option in approved_options, f"unapproved Docker option: {option}"
-        if option in {"--rm", "--read-only"}:            option_values.setdefault(option, []).append("true")
+        if option in {"--rm", "--read-only"}:
+            option_values.setdefault(option, []).append("true")
             index += 1
             continue
         assert index + 1 < len(docker_options), f"missing value for {option}"
@@ -356,7 +357,9 @@ def test_resolve_image_id_fails_closed_without_explicit_resource_limit_support(
     if value is None:
         info.pop(field)
     else:
-        info[field] = value    metadata = {"Id": IMAGE_ID, "Config": {"Volumes": None}}
+        info[field] = value
+    metadata = {"Id": IMAGE_ID, "Config": {"Volumes": None}}
+
     def fake_run(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
         if "info" in argv:
             return CompletedProcess(argv, 0, stdout=json.dumps(info), stderr="")
@@ -534,7 +537,8 @@ def test_workflow_runs_quality_inside_the_isolated_container() -> None:
     assert '--output "$scanner_dir/grype.tar.gz"' in grype_install_step["run"]
     assert "sha256sum --check" in grype_install_step["run"]
     assert not any("grype.tar.gz" in step.get("run", "") and "mktemp -d" not in step.get("run", "") for step in job["steps"])
-    assert 'grype --config "$RUNNER_TEMP/grype-empty.yaml"' in grype_scan_step["run"]    assert 'cd "$RUNNER_TEMP"' in grype_scan_step["run"]
+    assert 'grype --config "$RUNNER_TEMP/grype-empty.yaml"' in grype_scan_step["run"]
+    assert 'cd "$RUNNER_TEMP"' in grype_scan_step["run"]
     assert '"sbom:$RUNNER_TEMP/python-sbom.json" --fail-on low' in grype_scan_step["run"]
     assert not any("pip-audit" in run for run in run_steps)
     assert any("docker build" in run for run in run_steps)
@@ -713,7 +717,8 @@ def test_policy_rejects_malformed_boolean_scalar(tmp_path: Path) -> None:
         text.replace("no_new_privileges: true", "no_new_privileges: !!bool tru", 1),
         encoding="utf-8",
     )
-    with pytest.raises(PolicyError, match="Unable to load policy"):        load_execution_policy(malformed)
+    with pytest.raises(PolicyError, match="Unable to load policy"):
+        load_execution_policy(malformed)
 
 
 def test_main_cleans_up_after_keyboard_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -892,6 +897,7 @@ def test_workflow_security_uses_trusted_gitleaks_config_and_no_zizmor_config() -
     assert "--collect=all" in audit
     assert "--strict-collection" in audit
     assert "${{ runner.temp }}/zizmor-venv/bin/zizmor" in audit
+
 
 def test_readme_warns_about_untrusted_docker_build_context() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
