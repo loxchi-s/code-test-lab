@@ -1,6 +1,8 @@
 package patchflow
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
