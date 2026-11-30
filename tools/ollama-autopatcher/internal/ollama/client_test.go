@@ -171,6 +171,29 @@ func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 	}
 }
 
+func TestGenerateReturnsTelemetryForLengthTruncation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(generateResponse{
+			Model: "model:latest", Response: "partial candidate", Done: true, DoneReason: "length",
+			PromptEvalCount: 10, EvalCount: 3, TotalDuration: 900, LoadDuration: 100,
+			PromptEvalDuration: 300, EvalDuration: 500,
+		})
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil { t.Fatal(err) }
+	defer client.Close()
+
+	got, err := client.Generate(context.Background(), "model:latest", validPrompt())
+	if err == nil { t.Fatal("expected incomplete inference error") }
+	if got.Model != "model:latest" || got.PromptTokens != 10 || got.GeneratedTokens != 3 ||
+		got.DoneReason != "length" || got.TotalDuration != 900 || got.LoadDuration != 100 ||
+		got.PromptEvalDuration != 300 || got.EvalDuration != 500 {
+		t.Fatalf("incomplete inference telemetry was lost: %+v", got)
+	}
+}
+
 func TestGenerateRejectsRedirectAndDoesNotFollowIt(t *testing.T) {
 	var redirected atomic.Bool
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
