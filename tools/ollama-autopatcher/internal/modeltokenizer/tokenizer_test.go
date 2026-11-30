@@ -149,3 +149,15 @@ func TestValidateModelRequiresExactIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadRejectsNilReaders(t *testing.T) {
+	data := fixture(t)
+	identity := validIdentity(data)
+	if _, err := Load(nil, identity); err == nil {
+		t.Fatal("expected nil reader to be rejected")
+	}
+	var reader *bytes.Reader
+	if _, err := Load(reader, identity); err == nil {
+		t.Fatal("expected typed nil reader to be rejected")
+	}
+}
