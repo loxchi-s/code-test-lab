@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -127,7 +128,7 @@ func (c *Client) Close() {
 
 // Generate preserves the core's deterministic zero-temperature behavior.
 func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget.Result) (Response, error) {
-	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0})
+	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0, RepeatPenalty: 1.1})
 }
 
 // GenerateWithConfig sends exactly one inference request. It never retries.
@@ -225,7 +226,10 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 }
 
 func validateGenerateConfig(config GenerateConfig) error {
-	if config.Temperature < 0 || config.Temperature > 2 ||
+	if math.IsNaN(config.Temperature) || math.IsInf(config.Temperature, 0) ||
+		math.IsNaN(config.TopP) || math.IsInf(config.TopP, 0) ||
+		math.IsNaN(config.RepeatPenalty) || math.IsInf(config.RepeatPenalty, 0) ||
+		config.Temperature < 0 || config.Temperature > 2 ||
 		config.TopP < 0 || config.TopP > 1 ||
 		config.TopK < 0 || config.TopK > 1000 ||
 		config.RepeatPenalty < 0.1 || config.RepeatPenalty > 2 ||
