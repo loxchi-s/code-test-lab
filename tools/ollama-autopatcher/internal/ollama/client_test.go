@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -118,7 +119,7 @@ func TestGenerateSendsBoundedNonStreamingRawRequest(t *testing.T) {
 
 func TestGenerateRejectsPromptTokenCountMismatch(t *testing.T) {
 	for _, serverCount := range []int{9, 11} {
-		t.Run(string(rune('0'+serverCount)), func(t *testing.T) {
+		t.Run(strconv.Itoa(serverCount), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(generateResponse{
