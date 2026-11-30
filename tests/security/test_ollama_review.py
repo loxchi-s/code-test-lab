@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -27,18 +28,16 @@ def _finding(**overrides: object) -> dict[str, object]:
 
 
 def _review_result(findings: list[dict[str, object]]) -> dict[str, object]:
-    categories = sorted(MODULE.CATEGORIES)
     present = {finding["category"] for finding in findings}
     return {
         "findings": findings,
-        "assessments": [
-            {
-                "category": category,
+        "assessments": {
+            category: {
                 "status": "candidate_reported" if category in present else "no_candidate",
                 "summary": "Inspected the changed code for this architecture dimension.",
             }
-            for category in categories
-        ],
+            for category in sorted(MODULE.CATEGORIES)
+        },
     }
 
 
@@ -331,7 +330,12 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert "MAX_DIFF_BYTES = 49_152" in script_content
     assert "bytes > 49152" in workflow_content
     assert "48 KiB review limit" in workflow_content
-    assert '"num_ctx": 16384, "num_predict": 2048' in script_content
+    assert '"num_ctx": 4096' in script_content
+    assert '"num_predict": 1024' in script_content
+    assert '"num_thread": 4' in script_content
+    assert "MAX_RETRIES = 1" in script_content
+    assert '"prompt_eval_count"' in script_content
+    assert '"eval_duration"' in script_content
     assert '"maxItems": 5' in script_content
     assert '"rationale": {"type": "string", "maxLength": 400}' in script_content
     assert "timeout=600" in script_content
@@ -360,22 +364,40 @@ def test_prompt_lists_only_paths_present_in_diff() -> None:
 
 def test_validate_findings_rejects_incomplete_category_coverage() -> None:
     result = _review_result([])
-    result["assessments"] = result["assessments"][:-1]
-    with pytest.raises(ValueError, match="all five"):
+    del result["assessments"]["testability"]
+    with pytest.raises(ValueError, match="exactly the five"):
         MODULE.validate_findings(result, {"src/domain.py": {}})
 
 
-def test_validate_findings_rejects_duplicate_category_coverage() -> None:
+def test_validate_findings_rejects_extra_category_key() -> None:
     result = _review_result([])
-    assessments = result["assessments"]
-    assessments[-1] = dict(assessments[0])
-    with pytest.raises(ValueError, match="duplicate"):
+    result["assessments"]["unexpected"] = {
+        "status": "no_candidate",
+        "summary": "Unexpected dimension.",
+    }
+    with pytest.raises(ValueError, match="exactly the five"):
         MODULE.validate_findings(result, {"src/domain.py": {}})
+
+
+def test_json_object_parser_rejects_duplicate_category_keys() -> None:
+    with pytest.raises(ValueError, match="Duplicate JSON object key"):
+        MODULE._unique_json_object([
+            ("modularity", {"status": "no_candidate", "summary": "first"}),
+            ("modularity", {"status": "candidate_reported", "summary": "second"}),
+        ])
+
+
+def test_assessment_schema_is_fixed_object_not_array() -> None:
+    schema = MODULE.JSON_SCHEMA["properties"]["assessments"]
+    assert schema["type"] == "object"
+    assert set(schema["required"]) == MODULE.CATEGORIES
+    assert set(schema["properties"]) == MODULE.CATEGORIES
+    assert schema["additionalProperties"] is False
 
 
 def test_validate_findings_keeps_model_declared_candidate_status_unverified() -> None:
     result = _review_result([])
-    result["assessments"][0]["status"] = "candidate_reported"
+    result["assessments"]["modularity"]["status"] = "candidate_reported"
     findings, rejected = MODULE.validate_findings(result, {"src/domain.py": {}})
     assert findings == []
     assert rejected == 0
@@ -388,3 +410,103 @@ def test_validate_findings_accepts_all_five_model_declared_no_candidate_statuses
     )
     assert findings == []
     assert rejected == 0
+
+
+def test_request_review_retries_invalid_structured_output_once_and_records_metrics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    valid = _review_result([])
+    invalid = {"findings": [], "assessments": []}
+    responses = [
+        {
+            "response": json.dumps(invalid),
+            "done": True,
+            "prompt_eval_count": 10,
+            "eval_count": 20,
+            "total_duration": 100,
+            "prompt_eval_duration": 30,
+            "eval_duration": 70,
+        },
+        {
+            "response": json.dumps(valid),
+            "done": True,
+            "prompt_eval_count": 12,
+            "eval_count": 22,
+            "total_duration": 120,
+            "prompt_eval_duration": 35,
+            "eval_duration": 85,
+        },
+    ]
+
+    class FakeResponse:
+        def __init__(self, payload: dict[str, object]) -> None:
+            self.payload = payload
+
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, limit: int) -> bytes:
+            return json.dumps(self.payload).encode("utf-8")
+
+    class FakeOpener:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def open(self, request: object, timeout: int) -> FakeResponse:
+            payload = responses[self.calls]
+            self.calls += 1
+            return FakeResponse(payload)
+
+    opener = FakeOpener()
+    monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: opener)
+    result, metrics = MODULE.request_review(
+        "http://127.0.0.1:11434",
+        "qwen2.5-coder:1.5b",
+        "review this diff",
+    )
+    assert result == valid
+    assert opener.calls == 2
+    assert metrics["attempts"] == 2
+    assert metrics["retry_count"] == 1
+    assert metrics["calls"][0]["prompt_eval_count"] == 10
+    assert metrics["calls"][1]["eval_count"] == 22
+
+
+def test_request_review_fails_closed_after_one_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    invalid = {"findings": [], "assessments": []}
+
+    class FakeResponse:
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, limit: int) -> bytes:
+            return json.dumps({
+                "response": json.dumps(invalid),
+                "done": True,
+            }).encode("utf-8")
+
+    class FakeOpener:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def open(self, request: object, timeout: int) -> FakeResponse:
+            self.calls += 1
+            return FakeResponse()
+
+    opener = FakeOpener()
+    monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: opener)
+    with pytest.raises(ValueError, match="after 2 attempts"):
+        MODULE.request_review(
+            "http://127.0.0.1:11434",
+            "qwen2.5-coder:1.5b",
+            "review this diff",
+        )
+    assert opener.calls == 2
