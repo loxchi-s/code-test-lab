@@ -340,7 +340,8 @@ def test_workflow_diff_cap_matches_reviewer_limit() -> None:
     assert '"repeat_penalty": 1.1' in script_content
     assert '"repeat_last_n": 64' in script_content
     assert '"stop": ["<|im_end|>"]' in script_content
-    assert "MAX_RETRIES = 0" in script_content
+    assert "MAX_RETRIES" not in script_content
+    assert "retry_reason" not in script_content
     assert '"prompt_eval_count"' in script_content
     assert '"eval_duration"' in script_content
     assert '"type": "object"' in script_content
@@ -509,7 +510,7 @@ def test_request_review_fails_closed_without_retry(
 
     opener = FakeOpener()
     monkeypatch.setattr(MODULE, "build_opener", lambda *handlers: opener)
-    with pytest.raises(ValueError, match="after 1 attempts"):
+    with pytest.raises(ValueError, match="after one attempt"):
         MODULE.request_review(
             "http://127.0.0.1:11434",
             "qwen2.5-coder:1.5b",
