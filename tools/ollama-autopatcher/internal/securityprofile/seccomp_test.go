@@ -124,6 +124,18 @@ func TestCompileRejectsX32SyscallABI(t *testing.T) {
 	}
 }
 
+func TestCompileDoesNotApplyX32GuardOnARM64(t *testing.T) {
+	program, err := Compile(ARM64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const auditArchARM64 = uint32(0xc00000b7)
+	const unknownHighSyscall = uint32(0x40000000 | 999999)
+	if got := evaluate(t, program, auditArchARM64, unknownHighSyscall, 0); got != seccompRetAllow {
+		t.Fatalf("ARM64 high syscall number action = %#x, want allow", got)
+	}
+}
+
 func TestCompileBlocksNamespaceFlagsInClone(t *testing.T) {
 	const cloneFlagsMask = uint32(0x00000080 | 0x00020000 | 0x02000000 | 0x04000000 |
 		0x08000000 | 0x10000000 | 0x20000000 | 0x40000000)
