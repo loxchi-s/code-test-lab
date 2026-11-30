@@ -26,7 +26,7 @@ func validPrompt() promptbudget.Result {
 type testEstimator struct{}
 
 func (testEstimator) EstimateTokens(string) (int, error) { return 10, nil }
-func (testEstimator) Name() string { return "test-tokenizer" }
+func (testEstimator) Name() string                       { return "test-tokenizer" }
 
 func TestNewClientRejectsNonLoopbackEndpoints(t *testing.T) {
 	endpoints := []string{
