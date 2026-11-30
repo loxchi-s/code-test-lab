@@ -245,6 +245,12 @@ func TestRuntimeCloseWaitsUntilCancelledGenerateExits(t *testing.T) {
 		close(closeDone)
 	}()
 
+	select {
+	case <-closeDone:
+		t.Fatal("Close() returned while the cancellable Generate() was still in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+
 	cancel()
 	select {
 	case generateErr := <-generateDone:
