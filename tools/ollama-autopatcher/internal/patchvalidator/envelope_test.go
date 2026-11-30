@@ -30,15 +30,15 @@ func TestParseEnvelopeAcceptsNoFinalNewline(t *testing.T) {
 
 func TestParseEnvelopeRejectsInvalidContracts(t *testing.T) {
 	cases := map[string]string{
-		"markdown": "fence\n<old>\na\n</old>\n<new>\nb\n</new>\nfence",
-		"prefix": "explanation\n<old>\na\n</old>\n<new>\nb\n</new>",
+		"markdown":      "fence\n<old>\na\n</old>\n<new>\nb\n</new>\nfence",
+		"prefix":        "explanation\n<old>\na\n</old>\n<new>\nb\n</new>",
 		"duplicate old": "<old>\na\n<old>\nx\n</old>\n<new>\nb\n</new>",
 		"duplicate new": "<old>\na\n</old>\n<new>\nb\n<new>\nx\n</new>",
-		"wrong order": "<old>\na\n<new>\nb\n</new>\n</old>",
+		"wrong order":   "<old>\na\n<new>\nb\n</new>\n</old>",
 		"trailing text": "<old>\na\n</old>\n<new>\nb\n</new>\nextra",
-		"empty old": "<old>\n</old>\n<new>\nb\n</new>",
-		"empty new": "<old>\na\n</old>\n<new>\n</new>",
-		"no-op": "<old>\nsame\n</old>\n<new>\nsame\n</new>",
+		"empty old":     "<old>\n</old>\n<new>\nb\n</new>",
+		"empty new":     "<old>\na\n</old>\n<new>\n</new>",
+		"no-op":         "<old>\nsame\n</old>\n<new>\nsame\n</new>",
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
