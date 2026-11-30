@@ -15,18 +15,24 @@ import (
 
 const testMaxControlFileBytes = 1 << 20
 
+func newTestLinuxRootHandle(t *testing.T, root string) RootHandle {
+	t.Helper()
+	file, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := &linuxRootHandle{file: file}
+	t.Cleanup(func() { _ = handle.Close() })
+	return handle
+}
+
 func openTestRoot(t *testing.T, name string, content []byte) RootHandle {
 	t.Helper()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, name), content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	handle, err := OpenRootHandle(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = handle.Close() })
-	return handle
+	return newTestLinuxRootHandle(t, root)
 }
 
 func TestLinuxRootHandleReadControlRegularFile(t *testing.T) {
@@ -51,11 +57,7 @@ func TestLinuxRootHandleReadControlRejectsSymlink(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(root, "cpu.max")); err != nil {
 		t.Fatal(err)
 	}
-	handle, err := OpenRootHandle(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer handle.Close()
+	handle := newTestLinuxRootHandle(t, root)
 
 	if _, err := handle.ReadControl("cpu.max"); err == nil {
 		t.Fatal("ReadControl() followed a symlink")
@@ -67,11 +69,7 @@ func TestLinuxRootHandleReadControlRejectsDirectory(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "cpu.max"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	handle, err := OpenRootHandle(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer handle.Close()
+	handle := newTestLinuxRootHandle(t, root)
 
 	if _, err := handle.ReadControl("cpu.max"); err == nil {
 		t.Fatal("ReadControl() accepted a directory")
@@ -84,11 +82,7 @@ func TestLinuxRootHandleReadControlRejectsFIFOWithoutBlocking(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	handle, err := OpenRootHandle(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer handle.Close()
+	handle := newTestLinuxRootHandle(t, root)
 
 	done := make(chan error, 1)
 	go func() {
