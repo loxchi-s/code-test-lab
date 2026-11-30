@@ -93,7 +93,7 @@ func (f materializingFS) Mkdir(name string, perm os.FileMode) error {
 		return err
 	}
 	for _, file := range requiredFiles {
-		if err := f.FileSystem.WriteFile(filepath.Join(name, file), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(name, file), nil, 0o600); err != nil {
 			return err
 		}
 	}
