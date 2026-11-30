@@ -15,8 +15,8 @@ import (
 type Architecture string
 
 const (
-	AMD64  Architecture = "amd64"
-	ARM64  Architecture = "arm64"
+	AMD64 Architecture = "amd64"
+	ARM64 Architecture = "arm64"
 )
 
 const (
@@ -30,8 +30,8 @@ const (
 	seccompRetKillProcess uint32 = 0x80000000
 	seccompRetErrno       uint32 = 0x00050000
 	seccompRetAllow       uint32 = 0x7fff0000
-	permissionDenied     uint32 = 1 // EPERM
-	maxInstructions            = 4096
+	permissionDenied      uint32 = 1 // EPERM
+	maxInstructions              = 4096
 )
 
 var (
