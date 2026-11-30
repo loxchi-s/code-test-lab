@@ -207,6 +207,61 @@ func TestRuntimeCloseWaitsForInFlightGenerate(t *testing.T) {
 	}
 }
 
+func TestRuntimeCloseWaitsUntilCancelledGenerateExits(t *testing.T) {
+	t.Parallel()
+
+	renderer := &blockingRenderer{
+		entered: make(chan struct{}, 1),
+		release: make(chan struct{}),
+	}
+	gate, err := inferencegate.New(
+		lifecycleInspector{}, renderer, lifecycleEstimator{}, lifecycleGenerator{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &Runtime{gate: gate}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	generateDone := make(chan error, 1)
+	go func() {
+		_, generateErr := runtime.Generate(ctx, inferencegate.Request{
+			Model: "test:latest", Input: inferencegate.PromptInput{User: "cancel"},
+			NumPredict: 4, SafetyReserve: 1,
+		})
+		generateDone <- generateErr
+	}()
+
+	select {
+	case <-renderer.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Generate() did not reach the blocking renderer")
+	}
+
+	closeDone := make(chan struct{})
+	go func() {
+		runtime.Close()
+		close(closeDone)
+	}()
+
+	cancel()
+	select {
+	case generateErr := <-generateDone:
+		if generateErr == nil || !strings.Contains(generateErr.Error(), context.Canceled.Error()) {
+			t.Fatalf("cancelled Generate() error = %v, want context cancellation", generateErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Generate() did not exit after context cancellation")
+	}
+
+	select {
+	case <-closeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close() did not finish after the cancelled request exited")
+	}
+}
+
 func TestRuntimeCloseWaitsForMultipleConcurrentGenerates(t *testing.T) {
 	t.Parallel()
 
