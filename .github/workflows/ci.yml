@@ -450,13 +450,15 @@ jobs:
           required_categories = {
               "modularity", "boundaries", "coupling", "cohesion", "testability"
           }
-          assert isinstance(assessments, list) and len(assessments) == 5
-          assert {item["category"] for item in assessments} == required_categories
+          assert isinstance(assessments, dict)
+          assert set(assessments) == required_categories
           assert all(
-              item["status"] in {"candidate_reported", "no_candidate"}
+              isinstance(item, dict)
+              and set(item) == {"status", "summary"}
+              and item["status"] in {"candidate_reported", "no_candidate"}
               and isinstance(item["summary"], str)
               and 0 < len(item["summary"]) <= 300
-              for item in assessments
+              for item in assessments.values()
           )
           assert isinstance(report["rejected_findings"], int)
           assert 0 <= report["rejected_findings"] <= 100
