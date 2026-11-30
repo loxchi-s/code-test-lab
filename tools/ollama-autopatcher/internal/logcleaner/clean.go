@@ -7,28 +7,27 @@ import (
 )
 
 var (
-	ansiPattern      = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
-	timestampPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*`)
-	annotationPattern = regexp.MustCompile(`^##\[(?:group|endgroup|command|error|warning|debug|notice)\]\s*`)
-	jobPrefixPattern = regexp.MustCompile(`^[^\s]+\t+`)
+	ansiPattern       = regexp.MustCompile("\\x1b\\\\[[0-?]*[ -/]*[@-~]")
+	timestampPattern  = regexp.MustCompile(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z\\s*`)
+	annotationPattern = regexp.MustCompile(`^##\\[(?:group|endgroup|command|error|warning|debug|notice)\\]\\s*`)
+	jobPrefixPattern  = regexp.MustCompile(`^[^\\t\\r\\n]{1,120}\\t[^\\t\\r\\n]{1,160}\\t`)
 )
 
-var noise = []string{
-	"complete job",
-	"post job cleanup",
-	"cleaning up orphan processes",
-	"finishing: set up job",
+var noise = map[string]struct{}{
+	"complete job":                         {},
+	"post job cleanup":                      {},
+	"cleaning up orphan processes":          {},
+	"finishing: set up job":                 {},
+	"post checkout":                         {},
 }
 
-// Clean removes known GitHub Actions presentation noise and retains the last
-// maxLines evidence lines. It does not discard arbitrary error or stack lines.
 func Clean(input string, maxLines int) (string, error) {
 	if maxLines < 1 {
 		return "", fmt.Errorf("maxLines must be positive")
 	}
-	input = strings.ReplaceAll(input, "\r\n", "\n")
-	input = strings.ReplaceAll(input, "\r", "\n")
-	lines := strings.Split(ansiPattern.ReplaceAllString(input, ""), "\n")
+	input = strings.ReplaceAll(input, "\\r\\n", "\\n")
+	input = strings.ReplaceAll(input, "\\r", "\\n")
+	lines := strings.Split(ansiPattern.ReplaceAllString(input, ""), "\\n")
 	cleaned := make([]string, 0, len(lines))
 	for _, line := range lines {
 		line = timestampPattern.ReplaceAllString(line, "")
@@ -43,15 +42,10 @@ func Clean(input string, maxLines int) (string, error) {
 	if len(cleaned) > maxLines {
 		cleaned = cleaned[len(cleaned)-maxLines:]
 	}
-	return strings.Join(cleaned, "\n"), nil
+	return strings.Join(cleaned, "\\n"), nil
 }
 
 func isNoise(line string) bool {
-	lower := strings.ToLower(line)
-	for _, phrase := range noise {
-		if strings.Contains(lower, phrase) {
-			return true
-		}
-	}
-	return false
+	_, found := noise[strings.ToLower(strings.TrimSpace(line))]
+	return found
 }
