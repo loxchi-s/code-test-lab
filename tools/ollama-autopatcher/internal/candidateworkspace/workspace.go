@@ -153,7 +153,11 @@ func Stage(
 			return nil
 		}
 		if entry.Name() == ".git" {
-			workspace.excluded = append(workspace.excluded, Exclusion{Path: ".git", Reason: "repository metadata"})
+			relative, relErr := filepath.Rel(rootReal, path)
+			if relErr != nil {
+				return fmt.Errorf("resolve excluded repository metadata path: %w", relErr)
+			}
+			workspace.excluded = append(workspace.excluded, Exclusion{Path: relative, Reason: "repository metadata"})
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
