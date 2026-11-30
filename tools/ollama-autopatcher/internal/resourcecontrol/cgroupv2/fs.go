@@ -15,6 +15,7 @@ type FileSystem interface {
 	WriteControl(name string, data []byte) error
 	Mkdir(name string, perm os.FileMode) error
 	Lstat(name string) (os.FileInfo, error)
+	OpenDirectory(name string) (*os.File, error)
 	Remove(name string) error
 }
 
