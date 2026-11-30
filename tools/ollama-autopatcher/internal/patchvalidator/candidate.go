@@ -15,10 +15,10 @@ const (
 
 // Candidate is an in-memory result. It is not written to disk.
 type Candidate struct {
-	UpdatedSource string
-	OriginalSHA256 string
+	UpdatedSource   string
+	OriginalSHA256  string
 	CandidateSHA256 string
-	MatchOffset int
+	MatchOffset     int
 }
 
 // BuildCandidate requires exactly one occurrence of Old and creates a bounded
@@ -55,9 +55,9 @@ func BuildCandidate(source string, patch Patch) (Candidate, error) {
 	originalHash := sha256.Sum256([]byte(source))
 	candidateHash := sha256.Sum256([]byte(updated))
 	return Candidate{
-		UpdatedSource: updated,
-		OriginalSHA256: hex.EncodeToString(originalHash[:]),
+		UpdatedSource:   updated,
+		OriginalSHA256:  hex.EncodeToString(originalHash[:]),
 		CandidateSHA256: hex.EncodeToString(candidateHash[:]),
-		MatchOffset: first,
+		MatchOffset:     first,
 	}, nil
 }
