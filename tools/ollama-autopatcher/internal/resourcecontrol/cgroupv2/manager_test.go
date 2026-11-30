@@ -157,11 +157,11 @@ type faultFS struct {
 	removeErr    error
 }
 
-func (f faultFS) WriteFile(name string, data []byte, perm os.FileMode) error {
+func (f faultFS) WriteControl(name string, data []byte) error {
 	if f.writePath != "" && strings.HasSuffix(name, f.writePath) {
 		return f.writeErr
 	}
-	return f.FileSystem.WriteFile(name, data, perm)
+	return f.FileSystem.WriteControl(name, data)
 }
 
 func (f faultFS) ReadFile(name string) ([]byte, error) {
@@ -263,8 +263,8 @@ type cancelAfterFirstWriteFS struct {
 	writes int
 }
 
-func (f *cancelAfterFirstWriteFS) WriteFile(name string, data []byte, perm os.FileMode) error {
-	if err := f.FileSystem.WriteFile(name, data, perm); err != nil {
+func (f *cancelAfterFirstWriteFS) WriteControl(name string, data []byte) error {
+	if err := f.FileSystem.WriteControl(name, data); err != nil {
 		return err
 	}
 	if strings.HasSuffix(name, "memory.max") {
