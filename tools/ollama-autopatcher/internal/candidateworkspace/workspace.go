@@ -230,12 +230,6 @@ func Stage(
 		return fail(fmt.Errorf("copy source workspace: %w", err))
 	}
 
-	for i := len(directories) - 1; i >= 0; i-- {
-		if err := os.Chmod(directories[i].path, directories[i].mode); err != nil {
-			return fail(fmt.Errorf("preserve staged directory permissions: %w", err))
-		}
-	}
-
 	targetPath := filepath.Join(stagePath, relativePath)
 	targetInfo, err := os.Lstat(targetPath)
 	if err != nil {
@@ -259,6 +253,11 @@ func Stage(
 	}
 	if err := os.Chmod(targetPath, targetInfo.Mode().Perm()); err != nil {
 		return fail(fmt.Errorf("preserve candidate file permissions: %w", err))
+	}
+	for i := len(directories) - 1; i >= 0; i-- {
+		if err := os.Chmod(directories[i].path, directories[i].mode); err != nil {
+			return fail(fmt.Errorf("preserve staged directory permissions: %w", err))
+		}
 	}
 	return workspace, nil
 }
