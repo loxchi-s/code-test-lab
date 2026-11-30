@@ -166,7 +166,7 @@ func TestNewRejectsNilDependencies(t *testing.T) {
 	}
 }
 
-func TestNewRejectsTypedNilDependency/(t *testing.T) {
+func TestNewRejectsTypedNilDependency(t *testing.T) {
 	var inspector *fakeInspector
 	_, err := New(inspector, &fakeRenderer{}, &fakeEstimator{}, &fakeGenerator{})
 	if err == nil {
