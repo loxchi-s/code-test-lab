@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	maxPromptBytes   = 2 << 20
-	maxContextSize   = 1 << 20
-	maxInputPercent  = 90
+	maxPromptBytes    = 2 << 20
+	maxContextSize    = 1 << 20
+	maxInputPercent   = 90
 	maxPreflightBytes = 4 << 10
 )
 
