@@ -23,9 +23,24 @@ const (
 
 // Workspace owns a private staged tree. Close removes the tree and is idempotent.
 type Workspace struct {
-	path string
-	once sync.Once
-	err  error
+	path      string
+	excluded  []Exclusion
+	once      sync.Once
+	err       error
+}
+
+// Exclusion describes a file or directory deliberately omitted from the staged copy.
+type Exclusion struct {
+	Path   string
+	Reason string
+}
+
+// Exclusions returns a defensive copy of the paths omitted by the default secret policy.
+func (w *Workspace) Exclusions() []Exclusion {
+	if w == nil {
+		return nil
+	}
+	return append([]Exclusion(nil), w.excluded...)
 }
 
 // Path returns the absolute path of the staged workspace.
@@ -138,6 +153,7 @@ func Stage(
 			return nil
 		}
 		if entry.Name() == ".git" {
+			workspace.excluded = append(workspace.excluded, Exclusion{Path: ".git", Reason: "repository metadata"})
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
@@ -165,6 +181,13 @@ func Stage(
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("symlink is not allowed in candidate workspace: %q", relative)
+		}
+		if reason := sensitivePathReason(relative, info.IsDir()); reason != "" {
+			workspace.excluded = append(workspace.excluded, Exclusion{Path: relative, Reason: reason})
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 
 		destination := filepath.Join(stagePath, relative)
@@ -196,36 +219,34 @@ func Stage(
 				file.Close()
 				return fmt.Errorf("source entry changed type while staging: %q", relative)
 			}
-			if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
-				file.Close()
-				return fmt.Errorf("create parent for %q: %w", relative, err)
-			}
-			output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
-			if err != nil {
-				file.Close()
-				return fmt.Errorf("create staged file %q: %w", relative, err)
-			}
 			copyLimit := int64(maxFileBytes) + 1
 			if remainingBytes < copyLimit {
 				copyLimit = remainingBytes + 1
 			}
-			written, copyErr := io.Copy(output, contextReader{ctx: ctx, reader: io.LimitReader(file, copyLimit)})
+			data, readErr := io.ReadAll(contextReader{ctx: ctx, reader: io.LimitReader(file, copyLimit)})
 			closeSourceErr := file.Close()
-			closeOutputErr := output.Close()
-			if copyErr != nil {
-				return fmt.Errorf("copy source file %q: %w", relative, copyErr)
+			if readErr != nil {
+				return fmt.Errorf("read source file %q: %w", relative, readErr)
 			}
 			if closeSourceErr != nil {
 				return fmt.Errorf("close source file %q: %w", relative, closeSourceErr)
 			}
-			if closeOutputErr != nil {
-				return fmt.Errorf("close staged file %q: %w", relative, closeOutputErr)
-			}
+			written := int64(len(data))
 			if written > maxFileBytes {
 				return fmt.Errorf("file %q grew beyond %d bytes while staging", relative, maxFileBytes)
 			}
 			if written > remainingBytes {
 				return fmt.Errorf("workspace grew beyond %d bytes while staging", maxWorkspaceSize)
+			}
+			if reason := sensitiveContentReason(data); reason != "" {
+				workspace.excluded = append(workspace.excluded, Exclusion{Path: relative, Reason: reason})
+				return nil
+			}
+			if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+				return fmt.Errorf("create parent for %q: %w", relative, err)
+			}
+			if err := os.WriteFile(destination, data, 0600); err != nil {
+				return fmt.Errorf("write staged file %q: %w", relative, err)
 			}
 			if err := os.Chmod(destination, info.Mode().Perm()); err != nil {
 				return fmt.Errorf("preserve staged file permissions for %q: %w", relative, err)
