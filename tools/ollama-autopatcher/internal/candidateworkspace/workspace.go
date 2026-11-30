@@ -199,7 +199,7 @@ func Stage(
 				file.Close()
 				return fmt.Errorf("create staged file %q: %w", relative, err)
 			}
-			written, copyErr := io.Copy(output, io.LimitReader(file, maxFileBytes+1))
+			written, copyErr := io.Copy(output, contextReader{ctx: ctx, reader: io.LimitReader(file, maxFileBytes+1)})
 			closeSourceErr := file.Close()
 			closeOutputErr := output.Close()
 			if copyErr != nil {
@@ -213,6 +213,9 @@ func Stage(
 			}
 			if written > maxFileBytes {
 				return fmt.Errorf("file %q grew beyond %d bytes while staging", relative, maxFileBytes)
+			}
+			if err := os.Chmod(destination, info.Mode().Perm()); err != nil {
+				return fmt.Errorf("preserve staged file permissions for %q: %w", relative, err)
 			}
 			totalBytes += written
 			if totalBytes > maxWorkspaceSize {
@@ -248,7 +251,10 @@ func Stage(
 	if err := patchvalidator.ValidateSnapshot(string(original), candidate); err != nil {
 		return fail(fmt.Errorf("validate staged candidate: %w", err))
 	}
-	if err := os.WriteFile(targetPath, []byte(candidate.UpdatedSource), targetInfo.Mode().Perm()); err != nil {
+	if err := os.Chmod(targetPath, targetInfo.Mode().Perm()|0200); err != nil {
+		return fail(fmt.Errorf("make staged candidate writable: %w", err))
+	}
+	if err := os.WriteFile(targetPath, []byte(candidate.UpdatedSource), targetInfo.Mode().Perm()|0200); err != nil {
 		return fail(fmt.Errorf("write staged candidate: %w", err))
 	}
 	if err := os.Chmod(targetPath, targetInfo.Mode().Perm()); err != nil {
@@ -260,4 +266,16 @@ func Stage(
 type directoryMode struct {
 	path string
 	mode os.FileMode
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(buffer []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(buffer)
 }
