@@ -75,3 +75,19 @@ func TestParseLocationRejectsUnknownFormat(t *testing.T) {
 		t.Fatal("expected unsupported diagnostic error")
 	}
 }
+
+func TestExtractWindowRejectsLinePastEOF(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "short.py"), []byte("one\\ntwo\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExtractWindow(root, `File "short.py", line 3`, 0); err == nil {
+		t.Fatal("expected line past EOF to be rejected")
+	}
+}
+
+func TestExtractWindowRejectsUnboundedRadius(t *testing.T) {
+	if _, err := ExtractWindow(t.TempDir(), `File "missing.py", line 1`, 101); err == nil {
+		t.Fatal("expected excessive radius to be rejected")
+	}
+}
