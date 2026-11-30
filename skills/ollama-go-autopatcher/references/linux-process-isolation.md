@@ -148,19 +148,24 @@ Any failure before `ReleaseStartBarrier` must prevent command execution. Any fai
 
 ## Observed GitHub Actions runner evidence
 
-Observed on 2026-11-30 in workflow run [46334962719](https://github.com/loxchi-s/code-test-lab/actions/runs/46334962719), commit `35eb7c34e73239e5c7c54b4b6d607926c90a9425`:
+Observed on 2026-11-30 in workflow run [46345560123](https://github.com/loxchi-s/code-test-lab/actions/runs/46345560123), commit `5905472c06dd0a8a8ce81cb00dec0c6f20622e3a`:
 
 | Probe | Observed result | Interpretation |
 |---|---|---|
 | Kernel / architecture | Linux `7.0.0-1020-azure`, `x86_64` | Environment identified; this alone proves no isolation capability |
-| Unprivileged user namespace | `unshare -Ur true` unavailable | The direct unprivileged user-namespace probe failed |
-| Bubblewrap | `0.11.1`; namespace smoke test available | The tested Bubblewrap invocation worked; it does not establish the binary's privilege mode or prove the complete required mount profile |
-| cgroup v2 | Mounted; controllers include `cpu`, `memory`, `pids` | Controllers exist in the hierarchy |
-| Current cgroup directory | Not writable by the workflow user | A delegated writable subtree is not established |
-| Controller files | `cpu.max`, `memory.max`, `pids.max` present in the current cgroup | Presence does not grant permission to create a child cgroup or change limits |
-| seccomp | Actions include `kill_process`; current shell reports `Seccomp: 0` | Kernel support is exposed; no filter is active in the probed shell |
+| Unprivileged user namespace | `unshare -Ur true` unavailable | Direct unprivileged user-namespace probe failed |
+| Bubblewrap | `0.11.1`, `/usr/bin/bwrap`, owner/mode `root:root 755`, no file capabilities reported | Binary identity/mode observed; privilege mode still needs explicit verification |
+| Bubblewrap options | `--block-fd` and `--seccomp` available | Option presence does not prove the selected profile works |
+| Bubblewrap namespace smoke test | Available | The tested smoke invocation worked; it does not prove the complete required namespace/mount profile |
+| cgroup v2 | Mounted; hierarchy controllers include `cpu`, `memory`, `pids` | Controllers exist in the hierarchy |
+| Current cgroup | `/system.slice/hosted-compute-agent.service`; `cpu.max`, `memory.max`, and `pids.max` exist | Current cgroup exposes control files, but this does not establish delegation |
+| Current cgroup delegation | `cgroup.subtree_control` empty; directory not writable by runner | Required controllers are not enabled for child cgroups by the runner's parent |
+| Privileged child creation | Non-interactive sudo available; disposable child cgroup creation succeeded | Directory creation alone is insufficient |
+| Child controller files | Child `cpu.max`, `memory.max`, and `pids.max` unavailable | No usable delegated CPU/memory/pids controls in the created child cgroup |
+| seccomp | Kernel actions include `kill_process`; current shell reports `Seccomp: 0` | Kernel supports seccomp actions, but no filter is active in the probed shell |
+| clone3 / `CLONE_INTO_CGROUP` | Not tested by this capability probe | Atomic cgroup process creation remains unverified |
 
-The capability step is intentionally read-only and is only a preliminary report. It does not test privileged cgroup creation, cgroup delegation, effective limit read-back, the Bubblewrap executable's owner/mode, the complete namespace/mount profile, seccomp profile loading, the start barrier, or descendant cleanup. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
+The probe is read-only apart from creating and removing a disposable child cgroup with sudo. It does not enable controllers or modify the host hierarchy. The runner does not provide the required delegated CPU, memory, and pids controls. It also does not establish that `clone3(CLONE_INTO_CGROUP)` is permitted, that a pidfd is returned, or that the full Bubblewrap/seccomp profile works. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
 
 ## Current gaps
 
