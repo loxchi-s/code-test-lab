@@ -32,6 +32,10 @@ addopts = "-ra"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = [
+  "tests/fixtures/ponytail/**",
+  "tests/ponytail/remote_audit_contract_suite.py",
+]
 
 [tool.importlinter]
 root_package = "code_test_lab"
