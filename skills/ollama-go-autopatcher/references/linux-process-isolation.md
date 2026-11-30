@@ -82,11 +82,20 @@ The pinned Bubblewrap v0.11.1 source was inspected at [bubblewrap.c](https://git
 
 The documented `--block-fd` contract is “Block the sandbox on reading from FD until some data is available” ([Bubblewrap manual](https://manpages.debian.org/bookworm/bubblewrap/bwrap.1.en.html)). Go's `os/exec.Cmd.ExtraFiles` can pass a pipe endpoint to the child as descriptor 3+i ([Go os/exec documentation](https://pkg.go.dev/os/exec#Cmd)).
 
-This source ordering supports the following proposed handoff for the pinned version: start the trusted Bubblewrap process with `--block-fd`; keep the write end of the pipe in the supervisor; attach the host PID of the blocked Bubblewrap process to the delegated cgroup; read back membership; then write one byte to release the gate. The later PID-namespace init and sandbox command processes are forked after release and should inherit the cgroup membership. The launcher adapter must also retain a pidfd obtained for the blocked Bubblewrap process from the time it is started until release/abort, and check that pinned process identity before and after attachment. This prevents a stale numeric PID from being reused to target an unrelated process during the handoff; if a pidfd cannot be acquired or verified, the launch must fail closed.
+The safe handoff must not write a numeric PID to `cgroup.procs` after process creation. A pidfd pins process identity for liveness and signaling, but it does not make a later PID-based cgroup migration atomic: the process can exit and its numeric PID can be recycled between the liveness check and the write.
 
-This is source-order evidence, not yet runtime proof. The adapter must still verify the exact binary version/hash, inherited descriptor mapping, host PID identity, process membership after release, and cgroup inheritance for the child/descendants. Any mismatch, early exit, failed membership check, or ambiguous release must abort and reap the launcher; there is no unblocked fallback.
+Use Linux `clone3(CLONE_INTO_CGROUP)` to create the trusted Bubblewrap process directly in the target cgroup. This flag has been available since Linux 5.7 and takes an open cgroup v2 directory descriptor in `clone_args.cgroup` ([clone(2)](https://man7.org/linux/man-pages/man2/clone.2.html)). Go's Linux `syscall.SysProcAttr` exposes `UseCgroupFD`, `CgroupFD`, and `PidFD`; setting `UseCgroupFD` makes process creation use `CLONE_INTO_CGROUP`, while `PidFD` requests a pidfd as part of the same creation operation ([Go syscall source](https://go.dev/src/syscall/exec_linux.go)). The adapter must fail closed if clone3/CLONE_INTO_CGROUP or pidfd acquisition is unavailable; it must never fall back to post-start PID migration.
 
-The `internal/startbarrier` package currently implements only the application orchestration contract: start blocked -> attach -> independently verify -> release. Its tests use fakes and do not establish that Bubblewrap's runtime behavior or kernel cgroup inheritance works on a runner.
+For the pinned Bubblewrap v0.11.1 source order, the launcher should:
+1. Open the target cgroup directory read-only and keep that descriptor open through `exec.Cmd.Start`.
+2. Start Bubblewrap with `SysProcAttr.UseCgroupFD=true`, the cgroup descriptor, and a pidfd output pointer. This atomically places Bubblewrap in the target cgroup at creation time.
+3. Keep the `--block-fd` pipe closed to release; Bubblewrap's privileged setup helper and later PID-namespace init process inherit the launcher's cgroup membership.
+4. Verify the returned pidfd still identifies a live launcher and independently read back its cgroup membership.
+5. Only then write the release byte. If the process exits, membership is wrong, or the release is ambiguous, abort and reap it; there is no unblocked fallback.
+
+This combines kernel-atomic placement with Bubblewrap's source-ordered start gate. The pidfd is used to verify and manage the exact process, not to make a numeric `cgroup.procs` write safe.
+
+This remains design/source-order evidence, not runtime proof. The adapter must still verify the exact Bubblewrap binary version/hash, Go's clone3 behavior on the target kernel, the cgroup descriptor passed to the child, the returned pidfd, membership before release, and cgroup inheritance for the PID-namespace child and all descendants. The `internal/startbarrier` package now models this contract in application orchestration and uses fakes in unit tests; it does not prove that the real launcher or kernel behavior works on a runner.
 
 A cgroup v2 `cgroup.kill` interface should be used for whole-cgroup termination when available. Otherwise, the implementation needs a separately proven PID-namespace teardown strategy; killing only the direct child is insufficient.
 
@@ -156,8 +165,8 @@ The capability step is intentionally read-only and is only a preliminary report.
 ## Current gaps
 
 - Candidate staging excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
-- The cgroup v2 resource-control port and adapter are implemented with filesystem-contract tests. The tests do not prove kernel enforcement, real cgroup delegation, or race-free path handling.
-- The `internal/startbarrier` application coordinator is implemented and unit-tested with fakes. No Bubblewrap launcher adapter currently implements its `Launcher` and `BlockedProcess` contracts.
+- The cgroup v2 resource-control port and adapter are implemented with filesystem-contract tests. The tests do not prove kernel enforcement, real cgroup delegation, or race-free path handling. Process placement is designed around clone3/CLONE_INTO_CGROUP; no runtime launcher integration has verified it yet.
+- The `internal/startbarrier` application coordinator is implemented and unit-tested with fakes. It requires atomic process creation into the cgroup plus a pidfd; no Bubblewrap launcher adapter currently implements its `Launcher` and `BlockedProcess` contracts.
 - The read-only Linux capability report exists in the Go workflow, but the observed runner does not provide the required delegated child controllers. Bubblewrap namespace smoke-test success does not prove the full namespace/mount profile.
 - There is no reviewed seccomp profile or verified Bubblewrap mount-plan adapter.
 - There is no process runner, bounded process-output collector, or proven descendant teardown implementation.
