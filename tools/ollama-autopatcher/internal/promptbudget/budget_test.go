@@ -43,6 +43,20 @@ func TestBuildRejectsPromptAboveInputBudget(t *testing.T) {
 	}
 }
 
+func TestBuildResultCarriesVerifiedProvenance(t *testing.T) {
+	config := Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}
+	result, err := Build("prompt", config, fixedEstimator{tokens: 5, name: "test-tokenizer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Verified() {
+		t.Fatal("expected Build result to carry verified provenance")
+	}
+	if (Result{Prompt: "prompt", Estimator: "forged", EstimatedInputTokens: 5}).Verified() {
+		t.Fatal("manually constructed result must not carry verified provenance")
+	}
+}
+
 func TestBuildRejectsUnavailableEstimator(t *testing.T) {
 	_, err := Build("prompt", Config{NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128}, nil)
 	if !errors.Is(err, ErrEstimatorUnavailable) {
