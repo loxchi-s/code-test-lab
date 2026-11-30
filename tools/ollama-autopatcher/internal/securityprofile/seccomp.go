@@ -76,8 +76,14 @@ func Compile(arch Architecture) ([]byte, error) {
 		instruction{code: bpfJMPEQK, jt: 1, k: auditArch},
 		instruction{code: bpfRETK, k: seccompRetKillProcess},
 		instruction{code: bpfLDWABS, k: seccompDataNR},
-		instruction{code: bpfJSETK, jf: 1, k: x32SyscallBit},
-		instruction{code: bpfRETK, k: seccompRetKillProcess},
+	)
+	if arch == AMD64 {
+		instructions = append(instructions,
+			instruction{code: bpfJSETK, jf: 1, k: x32SyscallBit},
+			instruction{code: bpfRETK, k: seccompRetKillProcess},
+		)
+	}
+	instructions = append(instructions,
 		instruction{code: bpfJMPEQK, jf: 1, k: clone3NR},
 		instruction{code: bpfRETK, k: seccompRetErrno | linuxENOSYS},
 		instruction{code: bpfJMPEQK, jf: 3, k: cloneNR},
