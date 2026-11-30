@@ -10,7 +10,7 @@ This is an opt-in, manually dispatched experiment. It is not a required check an
 - Installs Ollama and downloads the selected model for each run; model caching is intentionally not configured yet.
 - Runs inference against the local Ollama HTTP endpoint only.
 - Defaults to `qwen2.5-coder:1.5b`; the model input is restricted to a conservative tag character set.
-- Reviews a bounded Git diff (maximum 48 KiB); JSON is the canonical machine-readable report, with Markdown and SARIF sidecar reports in the seven-day Actions artifact. Each inference attempt records Ollama prompt/evaluation token counts and duration metrics when supplied by the runtime.
+- Reviews a bounded Git diff (maximum 48 KiB); JSON schema v3 is the canonical machine-readable report, with Markdown and SARIF sidecar reports in the seven-day Actions artifact. Each inference attempt records Ollama prompt/evaluation token counts and duration metrics when supplied by the runtime.
 - Has a 25-minute job timeout and no repository write permissions.
 - Does not execute code from the reviewed diff, post comments, change files, commit, push, or merge.
 
@@ -67,7 +67,7 @@ This workflow uses a standard GitHub-hosted runner. Review actual Actions usage 
 
 ## Report formats
 
-- JSON is the canonical interchange format used by the validator; it preserves schema version, model identity, fixed-key category assessments, source-line-anchored model candidates, rejected-candidate count, and per-attempt inference token/latency metrics.
+- JSON schema v3 is the canonical interchange format used by the validator; it preserves schema version, model identity, fixed-key category assessments, source-line-anchored model candidates, rejected-candidate count, and per-attempt inference token/latency metrics.
 - Markdown is the human-readable review summary and is also published to the Actions job summary.
 - SARIF 2.1.0 is a static-analysis interchange format suitable for compatible code-scanning tools. This workflow currently stores SARIF as an artifact; it does not upload it to GitHub Code Scanning.
 - Markdown always marks the report as requiring human review and labels model severity as unverified. It also renders all five model-declared category assessments, explicitly warning that coverage is self-reported. SARIF emits candidates at `note` level and preserves the model-assigned severity only as metadata, preventing unverified Critical/High claims from becoming scanner errors. Rejected candidates are excluded and categorized.
