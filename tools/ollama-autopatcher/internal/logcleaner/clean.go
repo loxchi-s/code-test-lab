@@ -10,7 +10,7 @@ var (
 	ansiPattern       = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
 	timestampPattern  = regexp.MustCompile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z\\s*")
 	annotationPattern = regexp.MustCompile("^##\\[(?:group|endgroup|command|error|warning|debug|notice)\\]\\s*")
-	jobPrefixPattern  = regexp.MustCompile("^[^\\t\\r\\n]{1,120}\\t[^\\t\\r\\n]{1,160}\\t")
+	jobPrefixPattern  = regexp.MustCompile("^([^\\t\\r\\n]{1,120})\\t([^\\t\\r\\n]{1,160})\\t")
 )
 
 const (
@@ -40,7 +40,9 @@ func Clean(input string, maxLines int) (string, error) {
 	for _, line := range lines {
 		line = timestampPattern.ReplaceAllString(line, "")
 		line = annotationPattern.ReplaceAllString(line, "")
-		line = jobPrefixPattern.ReplaceAllString(line, "")
+		if match := jobPrefixPattern.FindStringSubmatch(line); match != nil {
+			line = "[job: " + match[1] + "] [step: " + match[2] + "] " + line[len(match[0]):]
+		}
 		line = strings.TrimSpace(line)
 		if line == "" || isNoise(line) {
 			continue
