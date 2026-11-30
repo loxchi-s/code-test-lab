@@ -14,13 +14,30 @@ func TestOpenPinnedDirectoryRejectsSymlinkComponents(t *testing.T) {
 	if err := os.Mkdir(real, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	child := filepath.Join(real, "child")
+	if err := os.Mkdir(child, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(root, "link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	if file, err := openPinnedDirectory(link, true); err == nil {
+	for _, source := range []string{link, filepath.Join(link, "child")} {
+		if file, err := openPinnedDirectory(source, true); err == nil {
+			_ = file.Close()
+			t.Fatalf("symlink source accepted: %s", source)
+		}
+	}
+}
+
+func TestOpenPinnedDirectoryRejectsWorkspaceAccessibleToGroup(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := openPinnedDirectory(root, true); err == nil {
 		_ = file.Close()
-		t.Fatal("symlink source accepted")
+		t.Fatal("workspace accessible to group accepted")
 	}
 }
 
@@ -110,7 +127,7 @@ func TestOpenPinnedSourcesClosesEarlierDescriptorsOnFailure(t *testing.T) {
 	plan := MountPlan{
 		Runtime: []ReadOnlyMount{
 			{Source: "/usr", Target: "/usr"},
-			{Source: filepath.Join(workspace, "missing"), Target: "/lib"},
+			{Source: "/usr/__code_test_lab_missing_pinned_source__", Target: "/lib"},
 		},
 		Workspace: WorkspaceMount{Source: workspace, Target: workspaceTarget},
 		Tmpfs:     TmpfsMount{Target: tmpfsTarget, SizeBytes: 16 << 20},
