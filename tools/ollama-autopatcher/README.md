@@ -23,6 +23,10 @@ gofmt -d ./internal
 
 A non-empty `gofmt -d` result means formatting is not clean. The workflow can be run automatically on matching pushes/PRs or manually from the GitHub Actions tab using `workflow_dispatch`.
 
+## CI evidence
+
+The Go core passed GitHub Actions run [#50](https://github.com/loxchi-s/code-test-lab/actions/runs/46328276206) on commit `71b56534ce7d3e5aa2db9a1008a67daee419cd7a`. The run completed formatting validation, race-enabled unit tests for all four packages, and `go vet ./...`. This evidence applies to the Go source at that commit; re-run CI after any subsequent Go source changes.
+
 ## Explicitly not implemented
 
 There is no GitHub log-fetch adapter, Ollama client, prompt/token-budget builder, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
