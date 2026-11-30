@@ -54,3 +54,16 @@ func TestCleanRemovesOnlyRecognizedJobStepPrefix(t *testing.T) {
 		t.Fatalf("unexpected normalized log: %q", got)
 	}
 }
+
+func TestCleanRejectsOversizedInput(t *testing.T) {
+	input := strings.Repeat("x", maxLogBytes+1)
+	if _, err := Clean(input, 25); err == nil {
+		t.Fatal("expected oversized log to be rejected")
+	}
+}
+
+func TestCleanRejectsExcessiveLineLimit(t *testing.T) {
+	if _, err := Clean("log", maxRetainedLines+1); err == nil {
+		t.Fatal("expected excessive line limit to be rejected")
+	}
+}
