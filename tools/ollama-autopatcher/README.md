@@ -6,7 +6,7 @@ This is a standalone Go module for deterministic, CPU-only triage. It is intenti
 
 - `internal/logcleaner`: conservative GitHub Actions log cleanup with 4 MiB input and 5,000-line output bounds.
 - `internal/classifier`: ordered diagnostic labels and SHA-256 fingerprints. Classification is descriptive only; it never selects or applies a repair.
-- `internal/sourcelocator`: Go/Python diagnostic parsing, workspace containment checks, regular-file validation, 8 MiB source limit, and bounded source windows (radius <= 100).
+- `internal/sourcelocator`: Go/Python diagnostic parsing, `os.Root` workspace confinement, regular-file validation, 8 MiB source limit, and bounded source windows (radius <= 100).
 
 All current packages use only the Go standard library. Their unit tests do not require Ollama, GitHub CLI, a database, or network access.
 
@@ -28,7 +28,7 @@ There is no GitHub log-fetch adapter, Ollama client, prompt/token-budget builder
 
 ## Security boundary
 
-Source path checks reject traversal and symlink targets outside the workspace. They are suitable for a workspace that is not being concurrently modified by an untrusted actor; they are not yet a race-free file-descriptor sandbox. Do not use this module to process hostile concurrently-mutated workspaces until descriptor-relative path handling is implemented.
+Source reads are anchored to an `os.Root` opened on the workspace. Traversal and symlink escapes are rejected by the rooted filesystem API. Reads are capped even if a file grows after its initial stat. The source can still be modified in place while being read; a later patch stage must bind proposals to a content hash and reject stale snapshots.
 
 ## Next implementation order
 
