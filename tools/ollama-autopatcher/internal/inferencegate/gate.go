@@ -158,6 +158,12 @@ func (g *Gate) Generate(ctx context.Context, request Request) (GenerationResult,
 	if err != nil {
 		return GenerationResult{}, fmt.Errorf("generate with verified prompt: %w", err)
 	}
+	if result.Model != request.Model || strings.TrimSpace(result.Text) == "" ||
+		result.PromptTokens != budget.EstimatedInputTokens || result.GeneratedTokens < 1 ||
+		result.GeneratedTokens > budget.NumPredict ||
+		result.PromptTokens+result.GeneratedTokens > budget.NumCtx-budget.SafetyReserve {
+		return GenerationResult{}, fmt.Errorf("generator returned inconsistent or out-of-budget response metadata")
+	}
 	return result, nil
 }
 
