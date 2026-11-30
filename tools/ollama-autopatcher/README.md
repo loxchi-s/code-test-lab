@@ -27,11 +27,11 @@ A non-empty `gofmt -d` result means formatting is not clean. The workflow can be
 
 ## CI evidence
 
-The Go core, strict patch validator, prompt budgeter, and loopback Ollama adapter passed GitHub Actions run [#54](https://github.com/loxchi-s/code-test-lab/actions/runs/46329402145) on commit `8759161a29dc623b88618187d1e97fdfb5731a4b`. The run completed `gofmt` validation, race-enabled unit tests for all six packages, and `go vet ./...`. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided.
+The Go core, strict patch validator, prompt budgeter, and loopback Ollama adapter passed GitHub Actions run [#54](https://github.com/loxchi-s/code-test-lab/actions/runs/46329402145) on commit `8759161a29dc623b88618187d1e97fdfb5731a4b`. The run completed `gofmt` validation, race-enabled unit tests for all six packages, and `go vet ./...`. The production tokenizer implementation is still missing, so the Ollama adapter must not be invoked until a conservative model-compatible estimator is provided. The prompt-budget result is now sealed against accidental field mutation, and the client rejects unverified result literals.
 
 ## Explicitly not implemented
 
-There is no production tokenizer implementation, GitHub log-fetch adapter, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The Ollama adapter cannot be used for inference until a model-compatible conservative tokenizer is provided. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
+There is no production tokenizer implementation, GitHub log-fetch adapter, filesystem-level stale-source re-reader, file writer, process runner, verification sandbox, persistent memory, or PR publisher yet. The in-memory candidate validator already checks source snapshot hashes. Do not assume an upstream `/api/tokenize` endpoint is available in stable Ollama releases; verify the installed Ollama version and endpoint support before designing an adapter. The Ollama adapter cannot be used for inference until a model-compatible conservative tokenizer is provided. The patch validator only creates an in-memory candidate; no code in this module mutates repository files or starts external processes.
 
 ## Security boundary
 
@@ -40,7 +40,7 @@ Source reads are anchored to an `os.Root` opened on the workspace. Traversal and
 ## Next implementation order
 
 1. Validate prompt budgeting and the Ollama adapter in GitHub Actions.
-2. Implement and independently verify a model-compatible conservative tokenizer adapter; until then, inference remains blocked.
+2. Implement and independently verify a model-compatible conservative tokenizer adapter against the installed Ollama version; do not rely on an unmerged upstream endpoint proposal. Until then, inference remains blocked.
 3. Add stale-source revalidation and staged candidate verification without touching the working tree.
 4. Add isolated process execution with bounded resources and cancellation.
 5. Add evidence persistence only after the storage contract is designed, then consider publication adapters behind explicit authorization.
