@@ -13,6 +13,11 @@ var (
 	jobPrefixPattern  = regexp.MustCompile(`^[^\\t\\r\\n]{1,120}\\t[^\\t\\r\\n]{1,160}\\t`)
 )
 
+const (
+	maxLogBytes = 4 << 20
+	maxRetainedLines = 5000
+)
+
 var noise = map[string]struct{}{
 	"complete job":                         {},
 	"post job cleanup":                      {},
@@ -22,8 +27,11 @@ var noise = map[string]struct{}{
 }
 
 func Clean(input string, maxLines int) (string, error) {
-	if maxLines < 1 {
-		return "", fmt.Errorf("maxLines must be positive")
+	if maxLines < 1 || maxLines > maxRetainedLines {
+		return "", fmt.Errorf("maxLines must be between 1 and %d", maxRetainedLines)
+	}
+	if len(input) > maxLogBytes {
+		return "", fmt.Errorf("log exceeds %d bytes", maxLogBytes)
 	}
 	input = strings.ReplaceAll(input, "\\r\\n", "\\n")
 	input = strings.ReplaceAll(input, "\\r", "\\n")
