@@ -101,6 +101,25 @@ func validateRuntimeSource(source string) error {
 	return nil
 }
 
+func withinRuntimeRoot(value string) bool {
+	allowedRoots := [...]string{
+		"/usr",
+		"/bin",
+		"/sbin",
+		"/lib",
+		"/lib64",
+		"/opt",
+		"/etc/ssl",
+		"/etc/alternatives",
+	}
+	for _, root := range allowedRoots {
+		if value == root || strings.HasPrefix(value, root+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func allowedRuntimeTarget(target string) bool {
 	if target == "" || !path.IsAbs(target) || path.Clean(target) != target || target == "/" {
 		return false
