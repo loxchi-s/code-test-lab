@@ -43,6 +43,58 @@ jobs:
           go version
           go env GOVERSION
 
+      - name: Report Linux isolation capabilities (read-only)
+        shell: bash
+        run: |
+          set +e
+          echo "kernel: $(uname -sr)"
+          echo "architecture: $(uname -m)"
+          echo "user namespace limit: $(cat /proc/sys/user/max_user_namespaces 2>/dev/null || echo unavailable)"
+          if command -v unshare >/dev/null 2>&1 && unshare -Ur true >/dev/null 2>&1; then
+            echo "unprivileged_user_namespace: available"
+          else
+            echo "unprivileged_user_namespace: unavailable"
+          fi
+          if command -v bwrap >/dev/null 2>&1; then
+            bwrap --version
+            if bwrap --unshare-all --die-with-parent --new-session \
+              --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 \
+              --proc /proc --dev /dev -- /usr/bin/true >/dev/null 2>&1; then
+              echo "bubblewrap_namespace_smoke_test: available"
+            else
+              echo "bubblewrap_namespace_smoke_test: blocked"
+            fi
+          else
+            echo "bubblewrap: not installed"
+          fi
+          if [[ -r /sys/fs/cgroup/cgroup.controllers ]]; then
+            echo "cgroup_v2: mounted"
+            echo "cgroup_v2_controllers: $(cat /sys/fs/cgroup/cgroup.controllers)"
+            cgroup_path="$(awk -F: '$1 == "0" { print $3 }' /proc/self/cgroup)"
+            cgroup_dir="/sys/fs/cgroup${cgroup_path}"
+            echo "current_cgroup: ${cgroup_path:-unknown}"
+            if [[ -d "${cgroup_dir}" && -w "${cgroup_dir}" ]]; then
+              echo "current_cgroup_directory: writable"
+            else
+              echo "current_cgroup_directory: not-writable-or-unavailable"
+            fi
+            for controller in cpu memory pids; do
+              if [[ -e "${cgroup_dir}/${controller}.max" ]]; then
+                echo "cgroup_controller_${controller}: present"
+              else
+                echo "cgroup_controller_${controller}: unavailable"
+              fi
+            done
+          else
+            echo "cgroup_v2: unavailable"
+          fi
+          if [[ -r /proc/sys/kernel/seccomp/actions_avail ]]; then
+            echo "seccomp_actions: $(cat /proc/sys/kernel/seccomp/actions_avail)"
+          else
+            echo "seccomp_actions: unavailable"
+          fi
+          grep '^Seccomp:' /proc/self/status 2>/dev/null || true
+
       - name: Verify formatting
         shell: bash
         run: |
