@@ -38,14 +38,14 @@ type Client struct {
 
 // GenerateConfig contains explicit sampling and runtime parameters.
 type GenerateConfig struct {
-	Temperature   float64
-	TopP          float64
-	TopK          int
-	RepeatPenalty float64
-	RepeatLastN   int
+	Temperature     float64
+	TopP            float64
+	TopK            int
+	RepeatPenalty   float64
+	RepeatLastN     int
 	omitRepeatLastN bool
-	NumThread     int
-	Stop          []string
+	NumThread       int
+	Stop            []string
 }
 
 // Response contains model output, server-reported token usage, and phase timings.
