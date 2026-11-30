@@ -93,6 +93,9 @@ func TestGenerateSendsBoundedNonStreamingRequest(t *testing.T) {
 		if request.Options.NumCtx != 512 || request.Options.NumPredict != 64 || request.Options.Temperature != 0 {
 			t.Errorf("unexpected generation options: %+v", request.Options)
 		}
+		if request.Options.RepeatLastN != nil {
+			t.Errorf("legacy Generate should preserve omitted repeat_last_n default, got %d", *request.Options.RepeatLastN)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(generateResponse{
 			Model: "qwen2.5-coder:1.5b", Response: "<old>x</old>", Done: true,
