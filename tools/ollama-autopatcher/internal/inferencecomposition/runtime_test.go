@@ -34,9 +34,30 @@ func TestNewRejectsTypedNilRendererBeforeOpeningTransport(t *testing.T) {
 	}
 }
 
-func TestRuntimeCloseIsNilSafe(t *testing.T) {
+func TestRuntimeCloseIsIdempotentAndNilSafe(t *testing.T) {
 	t.Parallel()
 
 	var runtime *Runtime
 	runtime.Close()
+	runtime.Close()
+
+	initialized := &Runtime{}
+	initialized.Close()
+	initialized.Close()
+}
+
+func TestRuntimeGenerateRejectsNilOrClosedRuntime(t *testing.T) {
+	t.Parallel()
+
+	request := inferencegate.Request{Model: "model"}
+	var nilRuntime *Runtime
+	if _, err := nilRuntime.Generate(context.Background(), request); err == nil {
+		t.Fatal("Generate() on nil runtime unexpectedly succeeded")
+	}
+
+	runtime := &Runtime{}
+	runtime.Close()
+	if _, err := runtime.Generate(context.Background(), request); err == nil {
+		t.Fatal("Generate() on closed runtime unexpectedly succeeded")
+	}
 }
