@@ -23,6 +23,22 @@ type Candidate struct {
 
 // BuildCandidate requires exactly one occurrence of Old and creates a bounded
 // in-memory candidate. It never opens files, executes commands, or performs I/O.
+// ValidateSnapshot rejects a candidate if the source changed or candidate bytes were altered.
+func ValidateSnapshot(currentSource string, candidate Candidate) error {
+	if len(currentSource) == 0 || len(currentSource) > maxSourceBytes || !utf8.ValidString(currentSource) {
+		return fmt.Errorf("current source is invalid or outside size bounds")
+	}
+	originalHash := sha256.Sum256([]byte(currentSource))
+	if hex.EncodeToString(originalHash[:]) != candidate.OriginalSHA256 {
+		return fmt.Errorf("source snapshot is stale")
+	}
+	candidateHash := sha256.Sum256([]byte(candidate.UpdatedSource))
+	if hex.EncodeToString(candidateHash[:]) != candidate.CandidateSHA256 {
+		return fmt.Errorf("candidate content hash mismatch")
+	}
+	return nil
+}
+
 func BuildCandidate(source string, patch Patch) (Candidate, error) {
 	if len(source) == 0 || len(source) > maxSourceBytes {
 		return Candidate{}, fmt.Errorf("source size must be between 1 and %d bytes", maxSourceBytes)
