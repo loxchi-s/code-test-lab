@@ -19,10 +19,19 @@ Proposed packages:
 - `internal/processrunner/linuxbwrap`: infrastructure adapter that constructs a fixed Bubblewrap argument vector and starts the trusted `bwrap` binary. It must not accept arbitrary Bubblewrap flags from callers.
 - `internal/resourcecontrol`: resource-limit port and policy types.
 - `internal/isolationpolicy`: pure typed mount-plan validation; it rejects arbitrary runtime targets, overlapping mounts, non-canonical paths, and unbounded tmpfs requests. It performs lexical validation only and does not establish filesystem trust.
+- `internal/isolationpolicy.OpenPinnedSources`: Linux-only component-by-component `openat(O_NOFOLLOW|O_DIRECTORY)` source opening. It pins directory descriptors, requires root-owned non-group/world-writable runtime sources, and requires the workspace directory to be owned by the current user with mode `0700`-equivalent privacy. It does not mount the descriptors or prove Bubblewrap consumes them safely.
 - `internal/resourcecontrol/cgroupv2`: Linux cgroup v2 adapter. It owns delegated cgroup creation, limit writes, process membership, telemetry reads, and cleanup.
 - `internal/securityprofile`: versioned seccomp policy artifacts and architecture validation. It must not become a general-purpose utility package.
 
 The orchestration layer depends on ports. Linux adapters implement those ports. Domain and application code must not import `os/exec`, `syscall`, filesystem paths for cgroups, or Bubblewrap-specific types.
+
+## Pinned filesystem sources
+
+`OpenPinnedSources` first validates the typed plan, then opens each runtime and workspace directory by walking from `/` with directory file descriptors and `openat(O_NOFOLLOW)` for every component. Symlink components and non-directory sources fail closed. The returned `PinnedPlan` owns the descriptors and must remain open until a future launcher has completed its mount setup; `Close` releases them idempotently.
+
+The Linux adapter additionally requires runtime source directories to be root-owned and not group/world writable. The staged workspace directory must be owned by the current effective user and inaccessible to group/other. These checks are conservative preconditions, not a complete integrity proof for the contents below each directory. The non-Linux implementation reports the capability as unsupported.
+
+No mount operation is implemented here. In particular, the future Bubblewrap adapter must demonstrate how it passes and references these pinned descriptors without reopening mutable host pathnames, must apply read-only flags to runtime mounts, and must keep the workspace writable only at `/workspace`. Until that adapter and runtime integration tests exist, this package does not provide a process sandbox.
 
 ## Typed mount-plan policy
 
