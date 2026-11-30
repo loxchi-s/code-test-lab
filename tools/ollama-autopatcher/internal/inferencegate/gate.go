@@ -3,6 +3,7 @@ package inferencegate
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/modeltokenizer"
@@ -139,9 +140,10 @@ func isNil(value any) bool {
 	if value == nil {
 		return true
 	}
-	switch v := value.(type) {
-	case interface{ IsNil() bool }:
-		return v.IsNil()
+	reflected := reflect.ValueOf(value)
+	switch reflected.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		return reflected.IsNil()
 	default:
 		return false
 	}
