@@ -1,0 +1,165 @@
+name: Ollama Auto-Patcher Go Core
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/ollama-autopatcher/**"
+      - ".github/workflows/ollama-autopatcher-go.yml"
+  pull_request:
+    paths:
+      - "tools/ollama-autopatcher/**"
+      - ".github/workflows/ollama-autopatcher-go.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ollama-autopatcher-go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-core:
+    name: Go core tests and static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/ollama-autopatcher
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go 1.27
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35 # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - name: Verify Go toolchain
+        run: |
+          go version
+          go env GOVERSION
+
+      - name: Report Linux isolation capabilities (bounded probe)
+        shell: bash
+        run: |
+          set +e
+          echo "kernel: $(uname -sr)"
+          echo "architecture: $(uname -m)"
+          echo "user namespace limit: $(cat /proc/sys/user/max_user_namespaces 2>/dev/null || echo unavailable)"
+          if command -v unshare >/dev/null 2>&1 && unshare -Ur true >/dev/null 2>&1; then
+            echo "unprivileged_user_namespace: available"
+          else
+            echo "unprivileged_user_namespace: unavailable"
+          fi
+
+          if command -v bwrap >/dev/null 2>&1; then
+            bwrap_path="$(command -v bwrap)"
+            bwrap --version
+            echo "bubblewrap_path: ${bwrap_path}"
+            echo "bubblewrap_owner_mode: $(stat -c '%U:%G %a' "${bwrap_path}" 2>/dev/null || echo unavailable)"
+            if command -v getcap >/dev/null 2>&1; then
+              echo "bubblewrap_file_capabilities: $(getcap "${bwrap_path}" 2>/dev/null || true)"
+            else
+              echo "bubblewrap_file_capabilities: getcap-unavailable"
+            fi
+            if bwrap --help 2>&1 | grep -Fq -- '--block-fd'; then
+              echo "bubblewrap_block_fd_option: available"
+            else
+              echo "bubblewrap_block_fd_option: unavailable"
+            fi
+            if bwrap --help 2>&1 | grep -Fq -- '--seccomp'; then
+              echo "bubblewrap_seccomp_option: available"
+            else
+              echo "bubblewrap_seccomp_option: unavailable"
+            fi
+            if bwrap --unshare-all --die-with-parent --new-session \
+              --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 \
+              --proc /proc --dev /dev -- /usr/bin/true >/dev/null 2>&1; then
+              echo "bubblewrap_namespace_smoke_test: available"
+            else
+              echo "bubblewrap_namespace_smoke_test: blocked"
+            fi
+          else
+            echo "bubblewrap: not installed"
+          fi
+
+          if [[ -r /sys/fs/cgroup/cgroup.controllers ]]; then
+            echo "cgroup_v2: mounted"
+            echo "cgroup_v2_controllers: $(cat /sys/fs/cgroup/cgroup.controllers)"
+            cgroup_path="$(awk -F: '$1 == "0" { print $3 }' /proc/self/cgroup)"
+            cgroup_dir="/sys/fs/cgroup${cgroup_path}"
+            echo "current_cgroup: ${cgroup_path:-unknown}"
+            echo "current_cgroup_subtree_control: $(cat "${cgroup_dir}/cgroup.subtree_control" 2>/dev/null || echo unavailable)"
+            if [[ -d "${cgroup_dir}" && -w "${cgroup_dir}" ]]; then
+              echo "current_cgroup_directory: writable-by-runner"
+            else
+              echo "current_cgroup_directory: not-writable-by-runner-or-unavailable"
+            fi
+            for controller in cpu memory pids; do
+              if [[ -e "${cgroup_dir}/${controller}.max" ]]; then
+                echo "cgroup_controller_${controller}: control-file-present"
+              else
+                echo "cgroup_controller_${controller}: control-file-unavailable"
+              fi
+            done
+
+            if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+              echo "noninteractive_sudo: available"
+              sudo -n bash -c '
+                set -eu
+                parent="$1"
+                probe="${parent}/.ollama-autopatcher-probe-$$"
+                cleanup() { rmdir "$probe" 2>/dev/null || true; }
+                trap cleanup EXIT
+                if ! mkdir "$probe" 2>/dev/null; then
+                  echo "privileged_cgroup_child_creation: denied"
+                  exit 0
+                fi
+                echo "privileged_cgroup_child_creation: available"
+                for controller in cpu memory pids; do
+                  if [[ -e "${probe}/${controller}.max" ]]; then
+                    echo "delegated_child_controller_${controller}: control-file-present"
+                  else
+                    echo "delegated_child_controller_${controller}: control-file-unavailable"
+                  fi
+                done
+              ' _ "${cgroup_dir}"
+            else
+              echo "noninteractive_sudo: unavailable"
+              echo "privileged_cgroup_child_creation: not-tested"
+            fi
+          else
+            echo "cgroup_v2: unavailable"
+          fi
+
+          if [[ -r /proc/sys/kernel/seccomp/actions_avail ]]; then
+            echo "seccomp_actions: $(cat /proc/sys/kernel/seccomp/actions_avail)"
+          else
+            echo "seccomp_actions: unavailable"
+          fi
+          grep '^Seccomp:' /proc/self/status 2>/dev/null || true
+
+      - name: Verify formatting
+        shell: bash
+        run: |
+          mapfile -t files < <(find . -type f -name '*.go' -print)
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::No Go source files found"
+            exit 1
+          fi
+          gofmt -w "${files[@]}"
+          if ! git diff --quiet -- "${files[@]}"; then
+            git diff -- "${files[@]}"
+            echo "::error::Go source is not gofmt-clean"
+            exit 1
+          fi
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Run static analysis
+        run: go vet ./...
