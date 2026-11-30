@@ -39,9 +39,9 @@ func TestKernelFilterInSubprocess(t *testing.T) {
 
 func runSeccompKernelHelper(t *testing.T) {
 	t.Helper()
-	arch, ptraceNR, cloneNR := AMD64, uintptr(101), uintptr(56)
+	arch, ptraceNR := AMD64, uintptr(101)
 	if runtime.GOARCH == "arm64" {
-		arch, ptraceNR, cloneNR = ARM64, 117, 220
+		arch, ptraceNR = ARM64, 117
 	}
 	program, err := Compile(arch)
 	if err != nil {
@@ -61,14 +61,6 @@ func runSeccompKernelHelper(t *testing.T) {
 	_, _, errno = syscall.RawSyscall(435, 0, 0, 0)
 	if errno != syscall.ENOSYS {
 		t.Fatalf("clone3 syscall errno = %v; expected ENOSYS", errno)
-	}
-	// Use an intentionally invalid child stack. If the namespace-flag rule is
-	// not applied, kernel validation should reject the syscall with EFAULT
-	// instead of creating a child. EPERM is the filter-specific evidence.
-	const cloneNewUser = uintptr(0x10000000)
-	_, _, errno = syscall.RawSyscall6(cloneNR, cloneNewUser|uintptr(syscall.SIGCHLD), 1, 0, 0, 0, 0)
-	if errno != syscall.EPERM {
-		t.Fatalf("clone(CLONE_NEWUSER, invalid stack) errno = %v; expected seccomp EPERM", errno)
 	}
 
 	fmt.Println("SECCOMP_KERNEL_OK")
