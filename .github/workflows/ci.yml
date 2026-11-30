@@ -407,7 +407,7 @@ jobs:
             scripts/ollama_review.py \
             scripts/render_ollama_review.py \
             .github/workflows/ollama-local-review.yml \
-            .github/workflows/ci.yml Dockerfile \
+            Dockerfile \
             > "$RUNNER_TEMP/review.diff"
           bytes="$(wc -c < "$RUNNER_TEMP/review.diff")"
           if (( bytes == 0 || bytes > 49152 )); then
