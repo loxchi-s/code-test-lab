@@ -113,6 +113,9 @@ func TestCompileArchitectureGuardAndDenyRules(t *testing.T) {
 func TestCompileBlocksNamespaceFlagsInClone(t *testing.T) {
 	const cloneFlagsMask = uint32(0x00000080 | 0x00020000 | 0x02000000 | 0x04000000 |
 		0x08000000 | 0x10000000 | 0x20000000 | 0x40000000)
+	if cloneNamespaceFlags != cloneFlagsMask {
+		t.Fatalf("compiled namespace mask = %#08x, expected Linux namespace flags %#08x", cloneNamespaceFlags, cloneFlagsMask)
+	}
 
 	for _, tt := range architectureCases() {
 		t.Run(tt.name, func(t *testing.T) {
