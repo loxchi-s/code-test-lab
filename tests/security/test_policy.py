@@ -170,7 +170,7 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
     approved_options = {
         "--rm", "--network", "--read-only", "--tmpfs", "--memory", "--memory-swap",
         "--cpus", "--pids-limit", "--log-driver", "--log-opt", "--env",
-        "--cap-drop", "--security-opt", "--user", "--entrypoint", "--mount",
+        "--cap-drop", "--security-opt", "--user", "--entrypoint", "--mount", "--mount",
     }
     option_values: dict[str, list[str]] = {}
     index = 0
@@ -357,7 +357,6 @@ def test_resolve_image_id_fails_closed_without_explicit_resource_limit_support(
         info.pop(field)
     else:
         info[field] = value    metadata = {"Id": IMAGE_ID, "Config": {"Volumes": None}}
-
     def fake_run(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
         if "info" in argv:
             return CompletedProcess(argv, 0, stdout=json.dumps(info), stderr="")
