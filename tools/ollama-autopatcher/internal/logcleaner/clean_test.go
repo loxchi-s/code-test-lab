@@ -46,7 +46,7 @@ func TestCleanPreservesErrorContainingNoisePhrase(t *testing.T) {
 }
 
 func TestCleanRemovesOnlyRecognizedJobStepPrefix(t *testing.T) {
-	got, err := Clean("Build and test\\tRun unit tests\\tmain.go:42: undefined: missing", 25)
+	got, err := Clean("Build and test\tRun unit tests\tmain.go:42: undefined: missing", 25)
 	if err != nil {
 		t.Fatal(err)
 	}
