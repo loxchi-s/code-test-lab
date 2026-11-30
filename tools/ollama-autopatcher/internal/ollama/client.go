@@ -111,7 +111,10 @@ func (c *Client) Close() {
 	c.http.CloseIdleConnections()
 }
 
-// Generate requests a complete response and rejects truncated or over-budget results.
+// Generate sends an already-rendered prompt without Ollama template expansion.
+// Callers must not pass an unrendered user message or rely on Ollama to add a
+// chat template. Model identity and template provenance must be validated by
+// the caller before invoking this low-level transport operation.
 func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget.Result) (Response, error) {
 	if c == nil || c.http == nil {
 		return Response{}, fmt.Errorf("Ollama client is not initialized")
@@ -129,6 +132,7 @@ func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget
 	payload := generateRequest{
 		Model:  model,
 		Prompt: prompt.Prompt,
+		Raw:    true,
 		Stream: false,
 		Options: generateOptions{
 			NumCtx:      prompt.NumCtx,
@@ -181,6 +185,12 @@ func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget
 	if envelope.PromptEvalCount < 1 || envelope.EvalCount < 1 {
 		return Response{}, fmt.Errorf("Ollama response has invalid token usage")
 	}
+	if envelope.PromptEvalCount != prompt.EstimatedInputTokens {
+		return Response{}, fmt.Errorf(
+			"Ollama prompt token count (%d) does not match preflight estimate (%d)",
+			envelope.PromptEvalCount, prompt.EstimatedInputTokens,
+		)
+	}
 	if envelope.PromptEvalCount > prompt.MaxInputTokens {
 		return Response{}, fmt.Errorf("Ollama prompt usage exceeded the preflight input budget")
 	}
@@ -191,12 +201,8 @@ func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget
 	if remaining < 0 || envelope.EvalCount > remaining {
 		return Response{}, fmt.Errorf("Ollama token usage exceeded the configured context")
 	}
-	responseModel := envelope.Model
-	if responseModel == "" {
-		responseModel = model
-	}
 	return Response{
-		Model:           responseModel,
+		Model:           envelope.Model,
 		Text:            envelope.Response,
 		PromptTokens:    envelope.PromptEvalCount,
 		GeneratedTokens: envelope.EvalCount,
@@ -229,6 +235,7 @@ func validateBudget(prompt promptbudget.Result) error {
 type generateRequest struct {
 	Model   string          `json:"model"`
 	Prompt  string          `json:"prompt"`
+	Raw     bool            `json:"raw"`
 	Stream  bool            `json:"stream"`
 	Options generateOptions `json:"options"`
 }
