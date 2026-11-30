@@ -130,3 +130,23 @@ func validateIdentity(identity Identity) error {
 	}
 	return nil
 }
+
+ 
+// ValidateModel checks the inspected Ollama model against the identity supplied
+// when the tokenizer asset was loaded. The template is hashed byte-for-byte.
+func (e *Estimator) ValidateModel(modelTag, modelDigest, template string) error {
+	if e == nil || e.tokenizer == nil {
+		return fmt.Errorf("tokenizer estimator is not initialized")
+	}
+	if modelTag != e.identity.ModelTag {
+		return fmt.Errorf("Ollama model tag does not match tokenizer identity")
+	}
+	if strings.TrimPrefix(modelDigest, "sha256:") != strings.TrimPrefix(e.identity.ModelDigest, "sha256:") {
+		return fmt.Errorf("Ollama model digest does not match tokenizer identity")
+	}
+	templateHash := sha256.Sum256([]byte(template))
+	if hex.EncodeToString(templateHash[:]) != strings.ToLower(e.identity.TemplateSHA256) {
+		return fmt.Errorf("Ollama prompt template does not match tokenizer identity")
+	}
+	return nil
+}
