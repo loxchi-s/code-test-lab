@@ -3,10 +3,15 @@ package classifier
 import "testing"
 
 func TestFingerprintNormalizesVolatileLocations(t *testing.T) {
-	a := Fingerprint("Traceback: File \"app.py\", line 42, in run: boom")
-	b := Fingerprint("Traceback: File \"app.py\", line 99, in run: boom")
-	if a != b {
-		t.Fatalf("line-only variation changed fingerprint: %s != %s", a, b)
+	pythonA := Fingerprint(`Traceback: File "app.py", line 42, in run: boom`)
+	pythonB := Fingerprint(`Traceback: File "app.py", line 99, in run: boom`)
+	if pythonA != pythonB {
+		t.Fatalf("Python line-only variation changed fingerprint: %s != %s", pythonA, pythonB)
+	}
+	goA := Fingerprint("internal/main.go:42:15: undefined: missing")
+	goB := Fingerprint("internal/main.go:99:3: undefined: missing")
+	if goA != goB {
+		t.Fatalf("Go position-only variation changed fingerprint: %s != %s", goA, goB)
 	}
 }
 
