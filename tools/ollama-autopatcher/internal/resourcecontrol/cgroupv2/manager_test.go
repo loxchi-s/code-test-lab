@@ -145,7 +145,6 @@ func TestAttachVerifiesMembershipAndRemoveRequiresEmptyGroup(t *testing.T) {
 	}
 }
 
-
 type nonCgroupFS struct{ FileSystem }
 
 func (nonCgroupFS) IsCgroup2(string) (bool, error) { return false, nil }

@@ -7,9 +7,9 @@ import (
 
 func TestLimitsValidate(t *testing.T) {
 	tests := []struct {
-		name  string
+		name   string
 		limits Limits
-		want  bool
+		want   bool
 	}{
 		{"valid", Limits{MemoryBytes: 1, MemorySwapBytes: 0, CPUQuotaMicros: 1, CPUPeriodMicros: 100000, PidsMax: 1}, false},
 		{"zero memory", Limits{MemorySwapBytes: 0, CPUQuotaMicros: 1, CPUPeriodMicros: 1, PidsMax: 1}, true},

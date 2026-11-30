@@ -9,7 +9,7 @@ import (
 
 var (
 	ErrInvalidLimits = errors.New("invalid resource limits")
-	ErrInvalidPID     = errors.New("invalid process ID")
+	ErrInvalidPID    = errors.New("invalid process ID")
 )
 
 // Limits are hard cgroup v2 limits. All values must be positive.
