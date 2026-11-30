@@ -176,6 +176,63 @@ func TestStageAppliesCandidateBeforeRestoringReadOnlyDirectoryMode(t *testing.T)
 	}
 }
 
+func TestStageExcludesCredentialPathsAndSecretContent(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	original := "package sample\nfunc old() {}\n"
+	if err := os.WriteFile(filepath.Join(root, "source.go"), []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		".env":                         "API_TOKEN=do-not-copy",
+		".ssh/id_ed25519":              "private-key",
+		"keys/service.pem":             "certificate or private key",
+		"config/token.txt":             "ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+		".env.example":                 "API_TOKEN=replace-me",
+		"docs/config.example.template": "TOKEN=placeholder",
+	}
+	for name, value := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	candidate, err := patchvalidator.BuildCandidate(original, patchvalidator.Patch{
+		Old: "func old() {}", New: "func new() {}",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := Stage(context.Background(), root, parent, "source.go", candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+
+	for _, name := range []string{".env", ".ssh/id_ed25519", "keys/service.pem", "config/token.txt"} {
+		if _, err := os.Stat(filepath.Join(workspace.Path(), name)); !os.IsNotExist(err) {
+			t.Fatalf("sensitive path %q was staged: %v", name, err)
+		}
+	}
+	for _, name := range []string{".env.example", "docs/config.example.template"} {
+		if _, err := os.Stat(filepath.Join(workspace.Path(), name)); err != nil {
+			t.Fatalf("safe example file %q should be staged: %v", name, err)
+		}
+	}
+	exclusions := workspace.Exclusions()
+	if len(exclusions) < 4 {
+		t.Fatalf("expected at least 4 exclusions, got %d: %#v", len(exclusions), exclusions)
+	}
+	for _, item := range exclusions {
+		if strings.Contains(item.Reason, "do-not-copy") || strings.Contains(item.Reason, "ghp_") {
+			t.Fatalf("exclusion metadata leaked secret content: %#v", item)
+		}
+	}
+}
+
 func TestStageRejectsSymlinks(t *testing.T) {
 	root := t.TempDir()
 	parent := t.TempDir()
