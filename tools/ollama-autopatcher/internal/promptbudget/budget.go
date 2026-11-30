@@ -22,9 +22,9 @@ type TokenEstimator interface {
 
 // Config describes the target model's context and generation limits.
 type Config struct {
-	NumCtx          int
-	NumPredict      int
-	SafetyReserve   int
+	NumCtx        int
+	NumPredict    int
+	SafetyReserve int
 }
 
 // Result carries the unchanged prompt and its preflight budget evidence.
