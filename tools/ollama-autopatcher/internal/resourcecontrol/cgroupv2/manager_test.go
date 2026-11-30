@@ -353,6 +353,13 @@ type mountSwitchFS struct{ FileSystem }
 
 func (mountSwitchFS) IsCgroup2(string) (bool, error) { return false, nil }
 
+func TestCreateRejectsNilContext(t *testing.T) {
+	_, m := fixture(t)
+	if _, err := m.Create(nil, "job-nil-context", validLimits()); err == nil {
+		t.Fatal("Create(nil, ...) unexpectedly succeeded")
+	}
+}
+
 func TestCreateHonorsCancelledContext(t *testing.T) {
 	_, m := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
