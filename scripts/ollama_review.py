@@ -266,7 +266,7 @@ def request_review(
             "stop": ["<|im_end|>"],
         },
     }
-    request = Request(  # nosec S310 - loopback host is validated and redirects are rejected.
+    request = Request(  # noqa: S310 - loopback host is validated and redirects are rejected.
         f"{local_host}/api/generate",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
