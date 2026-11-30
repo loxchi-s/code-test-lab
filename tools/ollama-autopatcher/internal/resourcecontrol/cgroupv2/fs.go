@@ -12,7 +12,7 @@ import (
 type FileSystem interface {
 	IsCgroup2(name string) (bool, error)
 	ReadFile(name string) ([]byte, error)
-	WriteFile(name string, data []byte, perm os.FileMode) error
+	WriteControl(name string, data []byte) error
 	Mkdir(name string, perm os.FileMode) error
 	Lstat(name string) (os.FileInfo, error)
 	Remove(name string) error
@@ -24,10 +24,9 @@ func (osFileSystem) ReadFile(name string) ([]byte, error) {
 	return os.ReadFile(name)
 }
 
-// WriteFile writes to an existing virtual control file. It deliberately avoids
-// O_CREATE and O_TRUNC: cgroupfs control files are kernel interfaces, not
-// ordinary files that should be created or truncated by userspace.
-func (osFileSystem) WriteFile(name string, data []byte, _ os.FileMode) error {
+// WriteControl writes to an existing cgroup control file without creating or
+// truncating it. cgroupfs files are kernel interfaces, not ordinary files.
+func (osFileSystem) WriteControl(name string, data []byte) error {
 	file, err := os.OpenFile(name, os.O_WRONLY, 0)
 	if err != nil {
 		return err
