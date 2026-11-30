@@ -156,6 +156,9 @@ func normalizeDigest(value string) string {
 }
 
 func isNilReader(reader io.Reader) bool {
+	if reader == nil {
+		return true
+	}
 	value := reflect.ValueOf(reader)
 	switch value.Kind() {
 	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
