@@ -49,7 +49,7 @@ def test_ci_checks_out_exact_dorker_commits_and_verifies_blobs() -> None:
         assert expected in script
     assert "git -C" in script
     assert "rev-parse HEAD:" in script
-    assert "git status --porcelain" in script
+    assert "status --porcelain" in script
 
 
 def test_contract_runner_uses_checked_out_source_and_read_only_mount() -> None:
