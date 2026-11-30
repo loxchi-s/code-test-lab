@@ -40,11 +40,55 @@ jobs:
             exit 2
           fi
 
+      - name: Checkout Dorker baseline source
+        if: ${{ steps.docker-capabilities.outcome == 'success' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: loxchi-s/dorker-skills
+          ref: 56fd3d70d31038381687557fda8c957c19f66258
+          path: .external/dorker-source/baseline
+          sparse-checkout: agent-lab
+          persist-credentials: false
+
+      - name: Checkout Dorker simplified source
+        if: ${{ steps.docker-capabilities.outcome == 'success' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: loxchi-s/dorker-skills
+          ref: 86b12fd078f6ddb94de2515ab8dbbf7a55b653f9
+          path: .external/dorker-source/simplified
+          sparse-checkout: agent-lab
+          persist-credentials: false
+
+      - name: Verify pinned Dorker source commits and blobs
+        id: dorker-source-validation
+        if: ${{ steps.docker-capabilities.outcome == 'success' }}
+        env:
+          DORKER_SOURCE_ROOT: ${{ github.workspace }}/.external/dorker-source
+        run: |
+          set -euo pipefail
+          baseline="$DORKER_SOURCE_ROOT/baseline"
+          simplified="$DORKER_SOURCE_ROOT/simplified"
+
+          test "$(git -C "$baseline" rev-parse HEAD)" = "56fd3d70d31038381687557fda8c957c19f66258"
+          test "$(git -C "$simplified" rev-parse HEAD)" = "86b12fd078f6ddb94de2515ab8dbbf7a55b653f9"
+          test "$(git -C "$baseline" rev-parse HEAD:agent-lab/dorker_agent/remote_audit_service.py)" = "891ef1ff11982e5802d136ceefec2eaa0ca15cb6"
+          test "$(git -C "$simplified" rev-parse HEAD:agent-lab/dorker_agent/remote_audit_service.py)" = "e700558db3aba8589bda02f4d87d30d374a8648a"
+          test "$(git -C "$baseline" rev-parse HEAD:agent-lab/tests/test_remote_audit_service.py)" = "4b0c8e6355dc6f8463fa012eb453dea563dd8f8b"
+          test -z "$(git -C "$baseline" status --porcelain)"
+          test -z "$(git -C "$simplified" status --porcelain)"
+          test -f "$baseline/agent-lab/dorker_agent/artifacts.py"
+          test -f "$baseline/agent-lab/dorker_agent/github_oidc.py"
+          test -f "$baseline/agent-lab/dorker_agent/remote_audit.py"
+          echo "Verified immutable Dorker commits and source blob identities."
+
       - name: Run quality checks without network or credentials
+        if: ${{ steps.dorker-source-validation.outcome == 'success' }}
         run: |
           docker run --rm \
             --network none \
             --read-only \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/.external/dorker-source,dst=/workspace/dorker-source,readonly" \
             --tmpfs /tmp:rw,noexec,nosuid,size=256m \
             --memory 2g --memory-swap 2g --cpus 2 --pids-limit 256 \
             --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
@@ -58,7 +102,7 @@ jobs:
             -ec 'ruff check --no-cache src tests
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
-            python tests/ponytail/run_comparison.py
+            python tests/ponytail/run_comparison.py --source-root /workspace/dorker-source
             python -m compileall -q src
             mypy --cache-dir=/tmp/mypy_cache src
             bandit -r src'
