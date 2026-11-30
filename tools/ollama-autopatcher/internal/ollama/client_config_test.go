@@ -63,9 +63,15 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 func TestGenerateWithConfigPreservesExplicitZeroRepeatLastN(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]json.RawMessage
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil { t.Errorf("decode request: %v", err); return }
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode request: %v", err)
+			return
+		}
 		var options map[string]json.RawMessage
-		if err := json.Unmarshal(payload["options"], &options); err != nil { t.Errorf("decode options: %v", err); return }
+		if err := json.Unmarshal(payload["options"], &options); err != nil {
+			t.Errorf("decode options: %v", err)
+			return
+		}
 		value, exists := options["repeat_last_n"]
 		if !exists || string(value) != "0" {
 			t.Errorf("explicit zero repeat_last_n was omitted or changed: %s", value)
@@ -77,12 +83,16 @@ func TestGenerateWithConfigPreservesExplicitZeroRepeatLastN(t *testing.T) {
 	}))
 	defer server.Close()
 	client, err := NewClient(server.URL, 5*time.Second)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer client.Close()
 	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
 		Temperature: 0.1, RepeatPenalty: 1.1, RepeatLastN: 0,
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestGenerateWithConfigRejectsInvalidOptions(t *testing.T) {
