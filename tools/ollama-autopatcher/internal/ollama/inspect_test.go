@@ -21,11 +21,7 @@ func TestInspectReturnsPinnedModelMetadata(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
-			_ = json.NewEncoder(w).Encode(localModelsResponse{Models: []struct {
-				Name string `json:"name"`
-				Model string `json:"model"`
-				Digest string `json:"digest"`
-			}{{Name: model, Model: model, Digest: digest}}})
+			_ = json.NewEncoder(w).Encode(localModelsResponse{Models: []localModelTag{{Name: model, Model: model, Digest: digest}}})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/show":
 			var request showModelRequest
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
@@ -66,18 +62,10 @@ func TestInspectReturnsPinnedModelMetadata(t *testing.T) {
 func TestInspectRejectsMissingOrAmbiguousModel(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		models []struct {
-			Name string `json:"name"`
-			Model string `json:"model"`
-			Digest string `json:"digest"`
-		}
+		models []localModelTag
 	}{
 		{name: "missing"},
-		{name: "duplicate", models: []struct {
-			Name string `json:"name"`
-			Model string `json:"model"`
-			Digest string `json:"digest"`
-		}{
+		{name: "duplicate", models: []localModelTag{
 			{Name: "model:latest", Digest: strings.Repeat("a", 64)},
 			{Name: "model:latest", Digest: strings.Repeat("b", 64)},
 		}},
@@ -123,11 +111,7 @@ func TestInspectRejectsInvalidModelMetadata(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.URL.Path == "/api/tags" {
-					_ = json.NewEncoder(w).Encode(localModelsResponse{Models: []struct {
-						Name string `json:"name"`
-						Model string `json:"model"`
-						Digest string `json:"digest"`
-					}{{Name: "model:latest", Digest: strings.Repeat("a", 64)}}})
+					_ = json.NewEncoder(w).Encode(localModelsResponse{Models: []localModelTag{{Name: "model:latest", Digest: strings.Repeat("a", 64)}}})
 					return
 				}
 				_ = json.NewEncoder(w).Encode(tc.show)
