@@ -63,7 +63,7 @@ func newTestGate(t *testing.T) (*Gate, *fakeInspector, *fakeRenderer, *fakeEstim
 	t.Helper()
 	inspector := &fakeInspector{model: ModelSnapshot{
 		ModelTag: "model:latest", Digest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		Architecture: "qwen2", ContextLength: 4096, Template: "verified-template",
+		ContextLength: 4096, Template: "verified-template",
 	}}
 	renderer := &fakeRenderer{prompt: "rendered full prompt"}
 	estimator := &fakeEstimator{}
