@@ -101,3 +101,19 @@ func TestExtractWindowRejectsEmptySource(t *testing.T) {
 		t.Fatal("expected empty source to be rejected")
 	}
 }
+
+func TestExtractWindowAcceptsAbsolutePathInsideWorkspace(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "inside.py")
+	if err := os.WriteFile(source, []byte("alpha\\nbeta\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	diagnostic := `File "` + source + `", line 2`
+	got, err := ExtractWindow(root, diagnostic, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Path != "inside.py" || got.Text != "beta" {
+		t.Fatalf("unexpected window: %+v", got)
+	}
+}
