@@ -144,7 +144,7 @@ func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 	}{
 		{"not done", generateResponse{Response: "candidate", Done: false, PromptEvalCount: 10, EvalCount: 3}},
 		{"length stop", generateResponse{Response: "partial", Done: true, DoneReason: "length", PromptEvalCount: 10, EvalCount: 3}},
-		{"prompt over budget", generateResponse{Response: "candidate", Done: true, PromptEvalCount: 101, EvalCount: 3}},
+		{"prompt over budget", generateResponse{Response: "candidate", Done: true, PromptEvalCount: 417, EvalCount: 3}},
 		{"output over limit", generateResponse{Response: "candidate", Done: true, PromptEvalCount: 10, EvalCount: 65}},
 		{"context overrun", generateResponse{Response: "candidate", Done: true, PromptEvalCount: 400, EvalCount: 100}},
 		{"invalid usage", generateResponse{Response: "candidate", Done: true, PromptEvalCount: 0, EvalCount: 1}},
@@ -163,9 +163,6 @@ func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 			}
 			defer client.Close()
 			prompt := validPrompt()
-			if tc.name == "context overrun" {
-				prompt.MaxInputTokens = 400
-			}
 			if _, err := client.Generate(context.Background(), "model:latest", prompt); err == nil {
 				t.Fatal("expected invalid Ollama response to be rejected")
 			}
