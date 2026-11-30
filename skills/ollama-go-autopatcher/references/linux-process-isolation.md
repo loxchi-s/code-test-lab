@@ -124,28 +124,30 @@ Any failure before `ReleaseStartBarrier` must prevent command execution. Any fai
 
 ## Observed GitHub Actions runner evidence
 
-Observed on 2026-11-30 in workflow run [46334962719](https://github.com/loxchi-s/code-test-lab/actions/runs/46334962719), commit `35eb7c34e73239e5c7c54b4b6d607926c90a9425`:
+Observed on 2026-11-30 in workflow run [46336561325](https://github.com/loxchi-s/code-test-lab/actions/runs/46336561325), commit `90803719febfe52d5e2b6003da94c08b589dec10` (job conclusion: success):
 
 | Probe | Observed result | Interpretation |
 |---|---|---|
 | Kernel / architecture | Linux `7.0.0-1020-azure`, `x86_64` | Environment identified; this alone proves no isolation capability |
-| Unprivileged user namespace | `unshare -Ur true` unavailable | The direct unprivileged user-namespace probe failed |
-| Bubblewrap | `0.11.1`; namespace smoke test available | The tested Bubblewrap invocation worked; it does not establish the binary's privilege mode or prove the complete required mount profile |
-| cgroup v2 | Mounted; controllers include `cpu`, `memory`, `pids` | Controllers exist in the hierarchy |
-| Current cgroup directory | Not writable by the workflow user | A delegated writable subtree is not established |
-| Controller files | `cpu.max`, `memory.max`, `pids.max` present in the current cgroup | Presence does not grant permission to create a child cgroup or change limits |
-| seccomp | Actions include `kill_process`; current shell reports `Seccomp: 0` | Kernel support is exposed; no filter is active in the probed shell |
+| Unprivileged user namespace | `unshare -Ur true` unavailable | Direct unprivileged user-namespace probe failed |
+| Bubblewrap | `/usr/bin/bwrap`, version `0.11.1`, owner/mode `root:root 755`, no file capabilities reported | Executable is present; no setuid bit or file capability is evidenced by this report |
+| Bubblewrap options | `--block-fd` and `--seccomp` available; namespace smoke test available | Option presence and smoke test do not prove the full isolation profile or the required privilege model |
+| cgroup v2 | Mounted; hierarchy controllers include `cpu`, `memory`, `pids` | Controllers exist in the parent hierarchy |
+| Current cgroup | `/system.slice/hosted-compute-agent.service`; workflow user cannot write; `cgroup.subtree_control` is empty | Parent does not expose controllers to child cgroups |
+| Privileged child creation | Non-interactive sudo available; temporary child cgroup creation succeeded and was removed | Root can create a child directory, but that is not equivalent to a delegated resource-control subtree |
+| Child controllers | `cpu.max`, `memory.max`, and `pids.max` unavailable in the temporary child | CPU, memory, and pids limits cannot currently be managed in that child using the observed hierarchy state |
+| seccomp | Actions include `kill_process`; current shell reports `Seccomp: 0` | Kernel supports seccomp actions; no filter is active in the probed shell |
 
-The capability step uses non-invasive probes plus, when non-interactive sudo is available, one bounded temporary cgroup child create/remove attempt. It does not enable controllers, change resource limits, or run repository code. This attempt can establish whether a child directory can be created, and whether controller files are exposed in that child; it does not prove that requested limits can be written, read back, or enforced. The step also reports Bubblewrap owner/mode, file capabilities, and support for `--block-fd` and `--seccomp`. It still does not prove the complete namespace/mount profile, seccomp profile loading, race-free start-barrier behavior, or descendant cleanup. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
+The capability step uses non-invasive probes plus one bounded temporary cgroup child create/remove attempt through non-interactive sudo. It does not enable controllers, change resource limits, or run repository code. The child directory was creatable, but its `cpu.max`, `memory.max`, and `pids.max` files were unavailable because the parent `cgroup.subtree_control` was empty. Therefore the observed Runner does not currently provide the resource-control interface required by this design. The step also reports Bubblewrap owner/mode, file capabilities, and support for `--block-fd` and `--seccomp`. It still does not prove the complete namespace/mount profile, seccomp profile loading, race-free start-barrier behavior, or descendant cleanup. Do not treat the successful CI job or Bubblewrap smoke test as proof that untrusted execution is safe.
 
 ## Current gaps
 
 - Candidate staging now excludes known credential paths and screens file contents for a limited set of secret patterns. This is defense in depth, not a complete secret scanner; new formats and false negatives remain possible.
-- The read-only Linux capability report exists in the Go workflow, but privileged/delegated cgroup capability and Bubblewrap privilege mode remain unverified.
+- The Linux capability report exists in the Go workflow. Sudo can create a temporary cgroup child, but the parent `cgroup.subtree_control` is empty and the child lacks CPU/memory/pids control files; usable resource delegation is not available in the observed runner configuration.
 - There is no Bubblewrap adapter or reviewed seccomp profile.
 - There is no cgroup v2 adapter or verified delegated-resource management.
 - There is no process runner, bounded process-output collector, or descendant teardown implementation.
-- The current runner evidence does not yet satisfy the required isolation profile: unprivileged user-namespace creation failed, and the workflow user's current cgroup directory is not writable. The Bubblewrap smoke test result does not resolve either gap.
+- The current runner evidence does not satisfy the required isolation profile: direct unprivileged user-namespace creation fails, the workflow user cannot write its current cgroup, and the root-created child has no enabled CPU/memory/pids controllers. The Bubblewrap smoke test does not resolve these gaps.
 - No untrusted repository command may run until all acceptance criteria are implemented and exercised on the actual Linux execution host.
 
 ## References
