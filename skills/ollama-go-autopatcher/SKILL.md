@@ -49,6 +49,21 @@ upstream endpoint proposal remains open at the time this skill was reviewed. Do
 not describe the current core as end-to-end or verified until the workflow
 results are available.
 
+## Linux process isolation design
+
+The Linux isolation architecture and acceptance criteria are documented in
+[`references/linux-process-isolation.md`](references/linux-process-isolation.md).
+The selected direction is Bubblewrap for namespace/mount isolation plus a
+separate cgroup v2 resource-control adapter. This is a design decision only;
+neither adapter nor a process runner is implemented.
+
+Do not execute untrusted repository code until the capability preflight proves
+that the required user/mount/PID/IPC/UTS/network namespaces, reviewed seccomp
+profile, delegated cgroup v2 controllers, hard resource limits, race-free
+cgroup placement, bounded output, cancellation, and cleanup are available.
+Any missing or unverifiable control must block execution. Never fall back to
+plain host execution or describe a staging directory as a sandbox.
+
 ## Operating modes
 
 ### Mode A — Exact patch
@@ -119,8 +134,11 @@ Rules:
    the original working tree is never modified. This copy is not an execution
    sandbox and no commands are run by the staging package.
 8. **Verification (Go / CPU):** run formatters, static analysis, unit tests,
-   and relevant regression tests in a restricted process/container with
-   timeouts and resource limits. Unsupported checks are not success.
+   and relevant regression tests only through the Linux isolation design in
+   `references/linux-process-isolation.md` (Bubblewrap plus delegated cgroup
+   v2 and a reviewed seccomp profile). Enforce timeouts and bounded output.
+   Unsupported or unverifiable isolation controls block execution; they are
+   not success and must never trigger a host-execution fallback.
 9. **Evidence and memory:** persist the input fingerprint, model/version,
    proposed diff, before/after hashes, commands, exit codes, test results,
    and final disposition. Mark a resolution reusable only after human approval
