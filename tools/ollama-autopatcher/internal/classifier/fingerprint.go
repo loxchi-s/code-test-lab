@@ -9,7 +9,7 @@ import (
 
 var (
 	pythonLine = regexp.MustCompile(`(?i)(line\s+)\d+`)
-	goPosition = regexp.MustCompile(`(\.go:\d+)(?::\d+)?`)
+	goPosition = regexp.MustCompile(`(\.go):\d+(?::\d+)?`)
 	address    = regexp.MustCompile(`0x[0-9a-fA-F]+`)
 	spaces     = regexp.MustCompile(`\s+`)
 )
