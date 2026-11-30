@@ -22,21 +22,14 @@ type Qwen25Tokenizer struct {
 }
 
 func LoadQwen25Tokenizer(model, tokenizerJSON string, templateTokens int) (*Qwen25Tokenizer, error) {
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	if !strings.HasPrefix(normalized, "qwen2.5-coder:") {
-		return nil, fmt.Errorf("tokenizer asset is restricted to qwen2.5-coder models")
-	}
 	if strings.TrimSpace(tokenizerJSON) == "" {
 		return nil, fmt.Errorf("tokenizer.json path is required")
-	}
-	if templateTokens < 1 || templateTokens > maxReserve {
-		return nil, fmt.Errorf("template token reserve must be between 1 and %d", maxReserve)
 	}
 	encoder, err := hftokenizer.LoadByteLevelTokenizer(tokenizerJSON)
 	if err != nil {
 		return nil, fmt.Errorf("load Qwen2.5 ByteLevel tokenizer: %w", err)
 	}
-	return NewQwen25TokenizerWithEncoder(normalized, encoder, templateTokens)
+	return NewQwen25TokenizerWithEncoder(model, encoder, templateTokens)
 }
 
 func NewQwen25TokenizerWithEncoder(model string, encoder Encoder, templateTokens int) (*Qwen25Tokenizer, error) {
