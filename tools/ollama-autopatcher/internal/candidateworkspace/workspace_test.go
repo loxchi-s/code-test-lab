@@ -118,6 +118,56 @@ func TestStagePreservesReadOnlyTargetPermissions(t *testing.T) {
 	}
 }
 
+func TestStageAppliesCandidateBeforeRestoringReadOnlyDirectoryMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX directory permission semantics are not portable to Windows")
+	}
+	root := t.TempDir()
+	parent := t.TempDir()
+	targetDir := filepath.Join(root, "readonly")
+	if err := os.Mkdir(targetDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(targetDir, "source.go")
+	if err := os.WriteFile(target, []byte("old source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(targetDir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := patchvalidator.BuildCandidate("old source", patchvalidator.Patch{
+		Old: "old", New: "new",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := Stage(context.Background(), root, parent, "readonly/source.go", candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+
+	stagedDir := filepath.Join(workspace.Path(), "readonly")
+	stagedFile := filepath.Join(stagedDir, "source.go")
+	content, err := os.ReadFile(stagedFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "new source" {
+		t.Fatalf("unexpected staged content: %q", content)
+	}
+	dirInfo, err := os.Stat(stagedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dirInfo.Mode().Perm() != 0555 {
+		t.Fatalf("staged directory permissions = %o, want 555", dirInfo.Mode().Perm())
+	}
+}
+
 func TestStageRejectsSymlinks(t *testing.T) {
 	root := t.TempDir()
 	parent := t.TempDir()
