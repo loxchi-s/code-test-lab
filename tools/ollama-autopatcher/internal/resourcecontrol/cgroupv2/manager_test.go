@@ -244,7 +244,6 @@ func TestCreateReportsRollbackFailure(t *testing.T) {
 	}
 }
 
-
 type directoryControlFS struct{ FileSystem }
 
 func (f directoryControlFS) Mkdir(name string, perm os.FileMode) error {
