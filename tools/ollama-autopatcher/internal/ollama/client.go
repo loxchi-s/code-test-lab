@@ -201,12 +201,6 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 		return Response{}, fmt.Errorf("decode Ollama response: %w", err)
 	}
 	response := responseFromEnvelope(envelope, model)
-	if !envelope.Done || envelope.DoneReason == "length" {
-		return response, fmt.Errorf("Ollama response is incomplete")
-	}
-	if strings.TrimSpace(envelope.Response) == "" {
-		return Response{}, fmt.Errorf("Ollama returned an empty response")
-	}
 	if envelope.PromptEvalCount < 1 || envelope.EvalCount < 1 {
 		return Response{}, fmt.Errorf("Ollama response has invalid token usage")
 	}
@@ -222,6 +216,12 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 	remaining := prompt.NumCtx - prompt.SafetyReserve - envelope.PromptEvalCount
 	if remaining < 0 || envelope.EvalCount > remaining {
 		return Response{}, fmt.Errorf("Ollama token usage exceeded the configured context")
+	}
+	if !envelope.Done || envelope.DoneReason == "length" {
+		return response, fmt.Errorf("Ollama response is incomplete")
+	}
+	if strings.TrimSpace(envelope.Response) == "" {
+		return Response{}, fmt.Errorf("Ollama returned an empty response")
 	}
 	return response, nil
 }
