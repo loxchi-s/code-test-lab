@@ -15,7 +15,7 @@ import (
 const MaxTokenizerAssetBytes = 16 << 20
 
 var (
-	modelTagPattern = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,200}$`)
+	modelTagPattern  = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,200}$`)
 	sha256Pattern  = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
 	revisionPattern = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
 )
@@ -24,11 +24,11 @@ var (
 // Digests are hexadecimal SHA-256 values; ModelDigest is the Ollama digest without
 // or with the "sha256:" prefix.
 type Identity struct {
-	ModelTag         string
-	ModelDigest      string
-	TemplateSHA256   string
+	ModelTag          string
+	ModelDigest       string
+	TemplateSHA256    string
 	TokenizerRevision string
-	TokenizerSHA256  string
+	TokenizerSHA256   string
 }
 
 // Estimator counts tokens using a pinned Hugging Face tokenizer.json.
