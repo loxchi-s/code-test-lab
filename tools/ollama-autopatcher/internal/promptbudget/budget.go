@@ -1,0 +1,93 @@
+package promptbudget
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+const (
+	maxPromptBytes = 2 << 20
+	maxContextSize = 1 << 20
+	maxInputPercent = 90
+)
+
+var ErrEstimatorUnavailable = errors.New("token estimator unavailable")
+
+// TokenEstimator must use the tokenizer compatible with the target model.
+type TokenEstimator interface {
+	EstimateTokens(prompt string) (int, error)
+	Name() string
+}
+
+// Config describes the target model's context and generation limits.
+type Config struct {
+	NumCtx          int
+	NumPredict      int
+	SafetyReserve   int
+}
+
+// Result carries the unchanged prompt and its preflight budget evidence.
+type Result struct {
+	Prompt                string
+	EstimatedInputTokens  int
+	MaxInputTokens        int
+	NumCtx                int
+	NumPredict            int
+	SafetyReserve         int
+	Estimator             string
+}
+
+// Build rejects prompts that cannot be safely budgeted. It never truncates,
+// summarizes, or drops prompt content.
+func Build(prompt string, config Config, estimator TokenEstimator) (Result, error) {
+	if strings.TrimSpace(prompt) == "" {
+		return Result{}, fmt.Errorf("prompt must not be empty")
+	}
+	if len(prompt) > maxPromptBytes {
+		return Result{}, fmt.Errorf("prompt exceeds %d bytes", maxPromptBytes)
+	}
+	if config.NumCtx < 1 || config.NumCtx > maxContextSize {
+		return Result{}, fmt.Errorf("num_ctx must be between 1 and %d", maxContextSize)
+	}
+	if config.NumPredict < 1 || config.SafetyReserve < 0 ||
+		config.NumPredict+config.SafetyReserve >= config.NumCtx {
+		return Result{}, fmt.Errorf("invalid output or safety reserve for context size")
+	}
+	if estimator == nil {
+		return Result{}, ErrEstimatorUnavailable
+	}
+	estimatorName := strings.TrimSpace(estimator.Name())
+	if estimatorName == "" {
+		return Result{}, fmt.Errorf("token estimator must provide a name")
+	}
+	estimated, err := estimator.EstimateTokens(prompt)
+	if err != nil {
+		return Result{}, fmt.Errorf("estimate prompt tokens: %w", err)
+	}
+	if estimated < 1 {
+		return Result{}, fmt.Errorf("token estimator returned an invalid count")
+	}
+
+	maxByRatio := config.NumCtx * maxInputPercent / 100
+	maxByCapacity := config.NumCtx - config.NumPredict - config.SafetyReserve
+	maxInput := maxByRatio
+	if maxByCapacity < maxInput {
+		maxInput = maxByCapacity
+	}
+	if estimated > maxInput {
+		return Result{}, fmt.Errorf(
+			"prompt budget exceeded: estimated %d tokens, maximum %d; refusing to truncate",
+			estimated, maxInput,
+		)
+	}
+	return Result{
+		Prompt:               prompt,
+		EstimatedInputTokens: estimated,
+		MaxInputTokens:       maxInput,
+		NumCtx:               config.NumCtx,
+		NumPredict:           config.NumPredict,
+		SafetyReserve:        config.SafetyReserve,
+		Estimator:            estimatorName,
+	}, nil
+}
