@@ -1,8 +1,8 @@
 package candidateworkspace
 
 import (
-	"regexp"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
