@@ -55,6 +55,10 @@ func TestBuildResultCarriesVerifiedProvenance(t *testing.T) {
 	if (Result{Prompt: "prompt", Estimator: "forged", EstimatedInputTokens: 5}).Verified() {
 		t.Fatal("manually constructed result must not carry verified provenance")
 	}
+	result.Prompt = "different prompt"
+	if result.Verified() {
+		t.Fatal("mutated prompt must invalidate budget provenance")
+	}
 }
 
 func TestBuildRejectsUnavailableEstimator(t *testing.T) {
