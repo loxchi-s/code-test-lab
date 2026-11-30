@@ -181,6 +181,13 @@ func (g *group) OpenLaunchTarget() (resourcecontrol.LaunchTarget, error) {
 	if !info.IsDir() {
 		return nil, errors.Join(ErrUnsafePath, file.Close())
 	}
+	pathInfo, err := g.fs.Lstat(g.path)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("revalidate cgroup launch path: %w", err), file.Close())
+	}
+	if !pathInfo.IsDir() || pathInfo.Mode()&os.ModeSymlink != 0 || !os.SameFile(pathInfo, info) {
+		return nil, errors.Join(fmt.Errorf("%w: cgroup path changed while opening launch target", ErrUnsafePath), file.Close())
+	}
 	return &launchTarget{file: file}, nil
 }
 
