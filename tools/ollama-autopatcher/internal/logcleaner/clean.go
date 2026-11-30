@@ -7,10 +7,10 @@ import (
 )
 
 var (
-	ansiPattern       = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
-	timestampPattern  = regexp.MustCompile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z\\s*")
-	annotationPattern = regexp.MustCompile("^##\\[(?:group|endgroup|command|error|warning|debug|notice)\\]\\s*")
-	jobPrefixPattern  = regexp.MustCompile("^[^\\t\\r\\n]{1,120}\\t[^\\t\\r\\n]{1,160}\\t")
+	ansiPattern      = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
+	timestampPattern = regexp.MustCompile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z\\s*")
+	annotationPattern= regexp.MustCompile("^##\\[(?:group|endgroup|command|error|warning|debug|notice)\\]\\s*")
+	jobPrefixPattern = regexp.MustCompile("^[^\\t\\r\\n]{1,120}\\t[^\\t\\r\\n]{1,160}\\t")
 )
 
 const (
@@ -20,10 +20,10 @@ const (
 
 var noise = map[string]struct{}{
 	"complete job":                 {},
-	"post job cleanup":              {},
+	"post job cleanup":             {},
 	"cleaning up orphan processes": {},
 	"finishing: set up job":        {},
-	"post checkout":                 {},
+	"post checkout":                {},
 }
 
 func Clean(input string, maxLines int) (string, error) {
