@@ -11,6 +11,11 @@ import (
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
 )
 
+const (
+	maxRenderInputBytes = 2 << 20
+	maxTemplateBytes    = 256 << 10
+)
+
 // ModelInspector is the read-only port used to inspect the installed model.
 type ModelInspector interface {
 	Inspect(ctx context.Context, model string) (ollama.ModelInfo, error)
@@ -88,6 +93,10 @@ func (g *Gate) Generate(ctx context.Context, request Request) (ollama.Response, 
 	if strings.TrimSpace(request.Input.System) == "" && strings.TrimSpace(request.Input.User) == "" {
 		return ollama.Response{}, fmt.Errorf("prompt input must not be empty")
 	}
+	if len(request.Input.System) > maxRenderInputBytes ||
+		len(request.Input.User) > maxRenderInputBytes-len(request.Input.System) {
+		return ollama.Response{}, fmt.Errorf("prompt input exceeds %d bytes", maxRenderInputBytes)
+	}
 	if err := ctx.Err(); err != nil {
 		return ollama.Response{}, err
 	}
@@ -96,7 +105,8 @@ func (g *Gate) Generate(ctx context.Context, request Request) (ollama.Response, 
 	if err != nil {
 		return ollama.Response{}, fmt.Errorf("inspect target model: %w", err)
 	}
-	if model.ModelTag != request.Model || model.ContextLength < 1 || strings.TrimSpace(model.Template) == "" {
+	if model.ModelTag != request.Model || model.ContextLength < 1 ||
+		strings.TrimSpace(model.Template) == "" || len(model.Template) > maxTemplateBytes {
 		return ollama.Response{}, fmt.Errorf("inspected model metadata is incomplete or inconsistent")
 	}
 	if err := g.estimator.ValidateModel(model.ModelTag, model.Digest, model.Template); err != nil {
