@@ -90,7 +90,7 @@ func (m *Manager) Create(ctx context.Context, id string, limits resourcecontrol.
 		if err := ctx.Err(); err != nil {
 			return nil, g.rollback(err)
 		}
-		if err := m.fs.WriteFile(join(path, setting.file), []byte(setting.value), 0); err != nil {
+		if err := m.fs.WriteControl(join(path, setting.file), []byte(setting.value)); err != nil {
 			return nil, g.rollback(fmt.Errorf("write %s: %w", setting.file, err))
 		}
 		actual, err := m.fs.ReadFile(join(path, setting.file))
@@ -173,7 +173,7 @@ func (g *group) Attach(pid int) error {
 		return err
 	}
 	procs := join(g.path, "cgroup.procs")
-	if err := g.fs.WriteFile(procs, []byte(strconv.Itoa(pid)), 0); err != nil {
+	if err := g.fs.WriteControl(procs, []byte(strconv.Itoa(pid))); err != nil {
 		return fmt.Errorf("attach process %d: %w", pid, err)
 	}
 	ok, err := g.Contains(pid)
