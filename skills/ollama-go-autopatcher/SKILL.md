@@ -21,6 +21,21 @@ only for reasoning about a small, relevant source window and proposing a patch.
 Treat every model response as untrusted data. The model must never write files,
 run commands, access credentials, or publish a branch.
 
+## Repository implementation status
+
+The initial Go core lives in `tools/ollama-autopatcher/` as a standalone
+standard-library-only module. Current packages cover bounded log cleanup,
+coarse deterministic error classification/fingerprinting, and Go/Python
+source-location parsing with workspace containment checks. Unit tests are
+included beside each package, and a dedicated GitHub Actions workflow runs
+race-enabled tests, `go vet`, and formatting checks.
+
+This is not yet a complete auto-patcher. GitHub log acquisition, Ollama
+transport, prompt budgeting, strict patch-envelope validation, staged writes,
+isolated verification, evidence persistence, and publication adapters remain
+unimplemented. Do not describe the current core as end-to-end or verified
+until the workflow results are available.
+
 ## Operating modes
 
 ### Mode A — Exact patch
