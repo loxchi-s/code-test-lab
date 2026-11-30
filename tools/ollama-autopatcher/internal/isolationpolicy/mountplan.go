@@ -69,7 +69,7 @@ func (p MountPlan) Validate() error {
 
 	targets := make([]string, 0, len(p.Runtime)+2)
 	for i, mount := range p.Runtime {
-		if err := validateSource(mount.Source); err != nil {
+		if err := validateRuntimeSource(mount.Source); err != nil {
 			return fmt.Errorf("%w: runtime mount %d source: %v", ErrInvalidMountPlan, i, err)
 		}
 		if !allowedRuntimeTarget(mount.Target) {
@@ -87,6 +87,16 @@ func (p MountPlan) Validate() error {
 func validateSource(value string) error {
 	if value == "" || !path.IsAbs(value) || path.Clean(value) != value || value == "/" {
 		return errors.New("source must be a non-root, absolute, clean path")
+	}
+	return nil
+}
+
+func validateRuntimeSource(source string) error {
+	if err := validateSource(source); err != nil {
+		return err
+	}
+	if !withinRuntimeRoot(source) && !strings.HasPrefix(source, "/nix/store/") && source != "/nix/store" {
+		return errors.New("source is outside the trusted runtime path allowlist")
 	}
 	return nil
 }

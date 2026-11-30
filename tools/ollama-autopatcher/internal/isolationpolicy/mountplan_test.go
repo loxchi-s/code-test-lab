@@ -31,6 +31,8 @@ func TestMountPlanValidate(t *testing.T) {
 			}
 		}, want: true},
 		{name: "relative runtime source", mutate: func(p *MountPlan) { p.Runtime[0].Source = "usr" }, want: true},
+		{name: "runtime source outside allowlist", mutate: func(p *MountPlan) { p.Runtime[0].Source = "/etc/shadow" }, want: true},
+		{name: "runtime source in temporary directory", mutate: func(p *MountPlan) { p.Runtime[0].Source = "/tmp/untrusted-runtime" }, want: true},
 		{name: "root runtime source", mutate: func(p *MountPlan) { p.Runtime[0].Source = "/" }, want: true},
 		{name: "unclean runtime source", mutate: func(p *MountPlan) { p.Runtime[0].Source = "/usr/../etc" }, want: true},
 		{name: "unapproved runtime target", mutate: func(p *MountPlan) { p.Runtime[0].Target = "/etc" }, want: true},
