@@ -91,3 +91,13 @@ func TestExtractWindowRejectsUnboundedRadius(t *testing.T) {
 		t.Fatal("expected excessive radius to be rejected")
 	}
 }
+
+func TestExtractWindowRejectsEmptySource(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "empty.py"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExtractWindow(root, `File "empty.py", line 1`, 0); err == nil {
+		t.Fatal("expected empty source to be rejected")
+	}
+}
