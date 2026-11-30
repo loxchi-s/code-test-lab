@@ -3,6 +3,7 @@
 package cgroupv2
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -25,7 +26,8 @@ func (osFileSystem) OpenDirectory(name string) (*os.File, error) {
 	}
 	file := os.NewFile(uintptr(fd), name)
 	if file == nil {
-		return nil, fmt.Errorf("wrap cgroup directory descriptor")
+		closeErr := syscall.Close(fd)
+		return nil, errors.Join(fmt.Errorf("wrap cgroup directory descriptor"), closeErr)
 	}
 	return file, nil
 }
