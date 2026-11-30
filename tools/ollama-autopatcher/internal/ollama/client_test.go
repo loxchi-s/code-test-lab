@@ -137,7 +137,11 @@ func TestGenerateRejectsIncompleteAndOverBudgetResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer client.Close()
-			if _, err := client.Generate(context.Background(), "model:latest", validPrompt()); err == nil {
+			prompt := validPrompt()
+			if tc.name == "context overrun" {
+				prompt.MaxInputTokens = 400
+			}
+			if _, err := client.Generate(context.Background(), "model:latest", prompt); err == nil {
 				t.Fatal("expected invalid Ollama response to be rejected")
 			}
 		})
