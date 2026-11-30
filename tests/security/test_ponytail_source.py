@@ -20,8 +20,12 @@ def _workflow_steps() -> list[dict]:
 
 def test_ci_checks_out_exact_dorker_commits_and_verifies_blobs() -> None:
     steps = _workflow_steps()
-    baseline = next(step for step in steps if step.get("name") == "Checkout Dorker baseline source")
-    simplified = next(step for step in steps if step.get("name") == "Checkout Dorker simplified source")
+    baseline = next(
+        step for step in steps if step.get("name") == "Checkout Dorker baseline source"
+    )
+    simplified = next(
+        step for step in steps if step.get("name") == "Checkout Dorker simplified source"
+    )
     for step in (baseline, simplified):
         assert step["uses"] == CHECKOUT_ACTION
         assert step["with"]["repository"] == "loxchi-s/dorker-skills"
