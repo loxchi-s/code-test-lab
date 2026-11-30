@@ -2,9 +2,6 @@ name: Dorker Remote Audit Regression
 
 on:
   pull_request:
-  push:
-    branches:
-      - experiment/ponytail-code-test-lab
   workflow_dispatch:
 
 permissions:
