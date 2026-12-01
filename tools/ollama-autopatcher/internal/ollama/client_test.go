@@ -410,3 +410,93 @@ func TestGenerateWithConfigSendsExplicitZeroSamplingValues(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+
+func TestModelDigestReadsExactManifestFromOllama(t *testing.T) {
+	const digest = "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/tags" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"models":[{"name":"other:latest","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"qwen2.5-coder:1.5b","digest":"` + digest + `"}]}`))
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	got, err := client.ModelDigest(context.Background(), "qwen2.5-coder:1.5b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != digest {
+		t.Fatalf("ModelDigest() = %q, want %q", got, digest)
+	}
+}
+
+func TestModelDigestFailsClosedForMissingDuplicateOrInvalidManifest(t *testing.T) {
+	const valid = "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
+	cases := []struct {
+		name string
+		body string
+	}{
+		{name: "missing", body: `{"models":[]}`},
+		{name: "duplicate", body: `{"models":[{"name":"model:latest","digest":"` + valid + `"},{"name":"model:latest","digest":"` + valid + `"}]}`},
+		{name: "invalid digest", body: `{"models":[{"name":"model:latest","digest":"not-a-sha256"}]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+			client, err := NewClient(server.URL, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			if _, err := client.ModelDigest(context.Background(), "model:latest"); err == nil {
+				t.Fatal("expected manifest lookup to fail closed")
+			}
+		})
+	}
+}
+
+func TestModelDigestRejectsOversizedResponseAndInvalidInputs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", maxResponseBytes+1)))
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if _, err := client.ModelDigest(context.Background(), "model:latest"); err == nil {
+		t.Fatal("expected oversized response to be rejected")
+	}
+	if _, err := client.ModelDigest(context.Background(), "invalid;tag"); err == nil {
+		t.Fatal("expected invalid model tag to be rejected")
+	}
+	if _, err := client.ModelDigest(nil, "model:latest"); err == nil {
+		t.Fatal("expected nil context to be rejected")
+	}
+}
+
+func TestModelDigestRejectsNonSuccessStatusWithoutBodyLeak(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "sensitive model metadata", http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, err = client.ModelDigest(context.Background(), "model:latest")
+	if err == nil || strings.Contains(err.Error(), "sensitive model metadata") {
+		t.Fatalf("expected status-only error, got %v", err)
+	}
+}
