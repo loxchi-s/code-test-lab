@@ -96,7 +96,7 @@ This is an inference and patch-validation harness, not an operating-system secur
 
 After the output-contract validator accepts the model response, CI creates a disposable workspace containing the generated function and trusted table-driven tests. It invokes the existing policy-driven Docker adapter:
 
-- Official Go image: `golang:1.27.4-bookworm`, pinned to the linux/amd64 manifest digest `sha256:8c4f7ee39e95f12739404475e5be21f2be462ddeb4470eb0f88f5edbd330a375`.
+- Chainguard Go image: `cgr.dev/chainguard/go:latest`, pinned to the multi-platform image-index digest `sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d`; the current Go toolchain is 1.27.4. The public image configuration has no declared volumes, so it passes the adapter's image-volume rejection check.
 - Workspace: bind-mounted read-only at `/workspace`; the container working directory is fixed to that path.
 - Isolation: network disabled, read-only container root, non-root UID/GID 10001, all capabilities dropped, no-new-privileges, and the existing 2 GiB memory / 2 CPU / 256 PID / 20-minute policy.
 - Writable storage: `/tmp` is a bounded no-exec tmpfs. Go build cache and temporary compiler output use a separate 512 MiB disposable `/go-cache` tmpfs because `go test` must execute its compiled test binary.
