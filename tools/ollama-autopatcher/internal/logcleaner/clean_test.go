@@ -14,6 +14,9 @@ func TestCleanRemovesPresentationNoiseAndKeepsEvidence(t *testing.T) {
 	if !strings.Contains(got.Text, "main.go:42:15: undefined: missing") || !strings.Contains(got.Text, "exit status 1") {
 		t.Fatalf("relevant evidence was lost: %q", got.Text)
 	}
+	if strings.Contains(got.Text, "Run tests") {
+		t.Fatalf("GitHub group heading was retained: %q", got.Text)
+	}
 	if strings.Contains(got.Text, "\x1b") || strings.Contains(got.Text, "2026-11-30T") || strings.Contains(got.Text, "##[") {
 		t.Fatalf("presentation noise remains: %q", got.Text)
 	}
@@ -70,6 +73,17 @@ func TestCleanRejectsOversizedInput(t *testing.T) {
 
 func TestCleanRejectsExcessiveLineLimit(t *testing.T) {
 	if _, err := Clean("log", maxRetainedLines+1); err == nil {
-		t.Fatal("expected excessive line limit to be rejected")
+		t.Fatal("expected excessive limit error")
+	}
+}
+
+func TestCleanDropsBothGitHubGroupMarkers(t *testing.T) {
+	input := "##[group]Build\nuseful evidence\n##[endgroup]\n"
+	got, err := Clean(input, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "useful evidence" {
+		t.Fatalf("expected only evidence, got %q", got.Text)
 	}
 }
