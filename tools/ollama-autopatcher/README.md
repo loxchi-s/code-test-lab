@@ -90,4 +90,17 @@ Unit tests do not require Ollama or network access. The model smoke test require
 
 ## Safety boundary
 
-This is an inference and patch-validation harness, not an operating-system security boundary for executing arbitrary generated code. Model output remains untrusted and is never executed or applied by this CLI. Candidate execution requires a separately isolated container/VM with network disabled, bounded CPU/memory/PIDs, read-only inputs, and disposable storage. Unsupported checks are never reported as passed.
+This is an inference and patch-validation harness, not an operating-system security boundary. Model output remains untrusted and is never executed or applied by the CLI or on the host. The CI inference workflow executes the generated `Add` function only inside the separate Go container described below. Unsupported checks are never reported as passed.
+
+## Execute model output in the Go sandbox
+
+After the output-contract validator accepts the model response, CI creates a disposable workspace containing the generated function and trusted table-driven tests. It invokes the existing policy-driven Docker adapter:
+
+- Official Go image: `golang:1.27.4-bookworm`, pinned to the linux/amd64 manifest digest `sha256:8c4f7ee39e95f12739404475e5be21f2be462ddeb4470eb0f88f5edbd330a375`.
+- Workspace: bind-mounted read-only at `/workspace`; the container working directory is fixed to that path.
+- Isolation: network disabled, read-only container root, non-root UID/GID 10001, all capabilities dropped, no-new-privileges, and the existing 2 GiB memory / 2 CPU / 256 PID / 20-minute policy.
+- Writable storage: `/tmp` is a bounded no-exec tmpfs. Go build cache and temporary compiler output use a separate 512 MiB disposable `/go-cache` tmpfs because `go test` must execute its compiled test binary.
+- Dependency policy: `GOTOOLCHAIN=local`, `GOPROXY=off`, `GOSUMDB=off`, and `-mod=readonly`; the smoke test uses only the Go standard library and does not download dependencies.
+- Evidence: the Go sandbox report is uploaded with the inference report. Container cleanup is automatic on normal completion; the adapter attempts bounded cleanup after timeout or interruption.
+
+The Go container executes arbitrary model-generated code under these limits, so this is a defense-in-depth boundary, not a claim that container isolation is equivalent to a dedicated VM or a hardened micro-VM.
