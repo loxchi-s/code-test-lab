@@ -71,8 +71,8 @@ jobs:
           mkdir -p /tmp/model-assets
           curl --fail --location --silent --show-error --max-time 120 \
             --output /tmp/model-assets/tokenizer.json \
-            https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
-          test -s /tmp/model-assets/tokenizer.json
+            https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/2e1fd397ee46e1388853d2af2c993145b0f1098a/tokenizer.json
+          echo "${digest}  /tmp/model-assets/tokenizer.json" | sha256sum --check
 
       - name: Run exactly one inference without retry
         shell: bash

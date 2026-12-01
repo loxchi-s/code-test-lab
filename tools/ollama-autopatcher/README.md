@@ -11,10 +11,10 @@ Download the tokenizer asset for the same Qwen2.5-Coder model family:
 ```sh
 mkdir -p .model-assets/qwen2.5-coder-1.5b
 curl --fail --location --output .model-assets/qwen2.5-coder-1.5b/tokenizer.json \
-  https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
+  https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/2e1fd397ee46e1388853d2af2c993145b0f1098a/tokenizer.json
 ```
 
-The upstream tokenizer asset is about 7 MB. Keep model assets outside Git; `.model-assets/` should be ignored. The loader rejects unsupported tokenizer compositions rather than silently using a fallback. CI also downloads this public tokenizer asset and runs the tokenizer-only preflight path; it does not download model weights or run inference.
+The upstream tokenizer asset is about 7 MB. The repository revision is pinned to `2e1fd397ee46e1388853d2af2c993145b0f1098a` and verified against SHA-256 `c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539`. Keep model assets outside Git; `.model-assets/` should be ignored. The loader rejects unsupported tokenizer compositions rather than silently using a fallback. CI also downloads this public tokenizer asset and runs the tokenizer-only preflight path; it does not download model weights or run inference.
 
 To validate the local tokenizer asset without contacting Ollama:
 
