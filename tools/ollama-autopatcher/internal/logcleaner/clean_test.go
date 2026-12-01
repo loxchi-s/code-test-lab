@@ -11,21 +11,27 @@ func TestCleanRemovesPresentationNoiseAndKeepsEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "main.go:42:15: undefined: missing") || !strings.Contains(got, "exit status 1") {
-		t.Fatalf("relevant evidence was lost: %q", got)
+	if !strings.Contains(got.Text, "main.go:42:15: undefined: missing") || !strings.Contains(got.Text, "exit status 1") {
+		t.Fatalf("relevant evidence was lost: %q", got.Text)
 	}
-	if strings.Contains(got, "\x1b") || strings.Contains(got, "2026-11-30T") || strings.Contains(got, "##[") {
-		t.Fatalf("presentation noise remains: %q", got)
+	if strings.Contains(got.Text, "\x1b") || strings.Contains(got.Text, "2026-11-30T") || strings.Contains(got.Text, "##[") {
+		t.Fatalf("presentation noise remains: %q", got.Text)
+	}
+	if got.Truncated || got.DroppedLines != 0 || got.RetainedLines != 2 {
+		t.Fatalf("unexpected cleanup metadata: %+v", got)
 	}
 }
 
-func TestCleanRetainsOnlyLastBoundedLines(t *testing.T) {
+func TestCleanReportsDroppedLines(t *testing.T) {
 	got, err := Clean("one\ntwo\nthree\nfour", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "three\nfour" {
-		t.Fatalf("got %q", got)
+	if got.Text != "three\nfour" {
+		t.Fatalf("got %q", got.Text)
+	}
+	if !got.Truncated || got.DroppedLines != 2 || got.RetainedLines != 2 {
+		t.Fatalf("truncation metadata is incomplete: %+v", got)
 	}
 }
 
@@ -40,8 +46,8 @@ func TestCleanPreservesErrorContainingNoisePhrase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "could not complete job transaction") {
-		t.Fatalf("meaningful error was discarded: %q", got)
+	if !strings.Contains(got.Text, "could not complete job transaction") {
+		t.Fatalf("meaningful error was discarded: %q", got.Text)
 	}
 }
 
@@ -50,8 +56,8 @@ func TestCleanRemovesOnlyRecognizedJobStepPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "[job: Build and test] [step: Run unit tests] main.go:42: undefined: missing" {
-		t.Fatalf("unexpected normalized log: %q", got)
+	if got.Text != "[job: Build and test] [step: Run unit tests] main.go:42: undefined: missing" {
+		t.Fatalf("unexpected normalized log: %q", got.Text)
 	}
 }
 
