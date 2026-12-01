@@ -91,13 +91,15 @@ jobs:
               -require-function Add > /tmp/model-inference-report.json
           inference_exit=$?
           set -e
-          if [ -f /tmp/model-inference-report.json ]; then
+          if [ -s /tmp/model-inference-report.json ]; then
             cp /tmp/model-inference-report.json model-inference-report.json
+            jq -r '"status=" + (.status|tostring) + " attempts=" + (.attempts|tostring) + " retries=" + (.retry_count|tostring) + " output_contract_valid=" + (.output_contract_valid|tostring) + "\\ncontract_error=" + (.output_contract_error // "none") + "\\n--- model output ---\\n" + (.output // "")' /tmp/model-inference-report.json
+            jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0 and .output_contract_valid == true' /tmp/model-inference-report.json >/dev/null
+          else
+            echo "Inference produced no JSON report (exit=$inference_exit)"
+            exit 1
           fi
-          jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0 and .output_contract_valid == true' \
-            /tmp/model-inference-report.json >/dev/null
           test "$inference_exit" -eq 0
-          cat model-inference-report.json
 
       - name: Capture Ollama diagnostics
         if: always()
