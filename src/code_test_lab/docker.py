@@ -169,6 +169,7 @@ def _require_local_workspace_target(target: DockerTarget) -> None:
             "Workspace bind mounts require a local Docker daemon; remote endpoints are not supported"
         )
 
+
 def build_docker_command(
     image: str,
     command: list[str],
