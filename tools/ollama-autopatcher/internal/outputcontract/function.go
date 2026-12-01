@@ -1,7 +1,10 @@
 package outputcontract
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"strings"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -73,4 +76,27 @@ func ValidateFunction(output, expectedName string) error {
 func isInt(expression ast.Expr) bool {
 	identifier, ok := expression.(*ast.Ident)
 	return ok && identifier.Name == "int"
+}
+
+ // ParseCodeJSON extracts the sole code field from Ollama's constrained JSON response.
+func ParseCodeJSON(output string) (string, error) {
+	var envelope struct {
+		Code string `json:"code"`
+	}
+	decoder := json.NewDecoder(strings.NewReader(output))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&envelope); err != nil {
+		return "", fmt.Errorf("decode code response JSON: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return "", fmt.Errorf("code response must contain exactly one JSON value")
+		}
+		return "", fmt.Errorf("decode trailing code response data: %w", err)
+	}
+	if strings.TrimSpace(envelope.Code) == "" {
+		return "", fmt.Errorf("code response must contain a non-empty code field")
+	}
+	return envelope.Code, nil
 }

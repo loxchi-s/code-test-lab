@@ -15,7 +15,7 @@ import (
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/tokenizer"
 )
 
-const defaultSystemPrompt = "You are a Go code generator. Return exactly one valid Go function named Add with signature func Add(a, b int) int. Its body must return a + b. Output only raw Go source for that function. Never use Markdown fences, package declarations, imports, comments, or any other text."
+const defaultSystemPrompt = "Return valid JSON only. Output exactly one object with one property named code. The code string must contain exactly one raw Go function named Add with signature func Add(a, b int) int and body return a + b. Do not put Markdown fences or any other text inside the code string."
 
 type report struct {
 	Status                string   `json:"status"`
@@ -42,6 +42,7 @@ type report struct {
 	OutputTokensPerSecond float64  `json:"output_tokens_per_second"`
 	DoneReason            string   `json:"done_reason"`
 	Output                string   `json:"output"`
+	RawOutput             string   `json:"raw_output,omitempty"`
 	OutputContractValid   bool     `json:"output_contract_valid"`
 	OutputContractError   string   `json:"output_contract_error,omitempty"`
 }
@@ -73,6 +74,7 @@ func main() {
 		numThread       = flag.Int("num-thread", 4, "CPU threads")
 		stopSequence    = flag.String("stop", "<|im_end|>", "model stop sequence")
 		systemPrompt    = flag.String("system", defaultSystemPrompt, "Ollama system instruction")
+		responseFormat  = flag.String("format", "", "Ollama response format (json or empty)")
 		requireFunction = flag.String("require-function", "", "require output to contain only a valid function with this name")
 	)
 	flag.Parse()
@@ -131,6 +133,7 @@ func main() {
 		NumThread:     *numThread,
 		Stop:          []string{*stopSequence},
 		System:        *systemPrompt,
+		Format:        *responseFormat,
 	}
 	started := time.Now()
 	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
@@ -195,9 +198,14 @@ func main() {
 		Output:                result.Text,
 	}
 	if *requireFunction != "" {
-		if contractErr := outputcontract.ValidateFunction(result.Text, *requireFunction); contractErr != nil {
+		out.RawOutput = result.Text
+		candidate, parseErr := outputcontract.ParseCodeJSON(result.Text)
+		if parseErr != nil {
+			out.OutputContractError = parseErr.Error()
+		} else if contractErr := outputcontract.ValidateFunction(candidate, *requireFunction); contractErr != nil {
 			out.OutputContractError = contractErr.Error()
 		} else {
+			out.Output = candidate
 			out.OutputContractValid = true
 		}
 	}

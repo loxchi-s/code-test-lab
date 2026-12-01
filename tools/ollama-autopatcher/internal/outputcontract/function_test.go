@@ -37,3 +37,27 @@ func TestValidateFunctionRejectsWrongSignatureOrBody(t *testing.T) {
 		}
 	}
 }
+
+func TestParseCodeJSON(t *testing.T) {
+	got, err := ParseCodeJSON(`{"code":"func Add(a, b int) int { return a + b }"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateFunction(got, "Add"); err != nil {
+		t.Fatalf("extracted code failed validation: %v", err)
+	}
+}
+
+func TestParseCodeJSONRejectsMalformedOrAmbiguousEnvelope(t *testing.T) {
+	for _, input := range []string{
+		`{"code":""}`,
+		`{"code":"func Add(a, b int) int { return a + b }","extra":true}`,
+		`{"code":"func Add(a, b int) int { return a + b }"} trailing`,
+		`{"other":"value"}`,
+		`not json`,
+	} {
+		if _, err := ParseCodeJSON(input); err == nil {
+			t.Errorf("expected invalid envelope to be rejected: %q", input)
+		}
+	}
+}

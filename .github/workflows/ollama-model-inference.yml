@@ -78,7 +78,8 @@ jobs:
               -model qwen2.5-coder:1.5b \
               -endpoint http://127.0.0.1:11434 \
               -tokenizer-json /tmp/model-assets/tokenizer.json \
-              -system "You are a Go code generator. Return exactly one valid Go function named Add with signature func Add(a, b int) int. Its body must return a + b. Output only raw Go source for that function. Never use Markdown fences, package declarations, imports, comments, or any other text." \
+              -system "Return valid JSON only. Output exactly one object with one property named code. The code string must contain exactly one raw Go function named Add with signature func Add(a, b int) int and body return a + b. Do not put Markdown fences or any other text inside the code string." \
+              -format json \
               -num-ctx 16384 \
               -num-predict 768 \
               -temperature 0.1 \

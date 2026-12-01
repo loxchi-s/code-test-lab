@@ -48,6 +48,7 @@ type GenerateConfig struct {
 	NumThread       int
 	Stop            []string
 	System          string
+	Format          string
 }
 
 // Response contains model output, server-reported token usage, and phase timings.
@@ -157,6 +158,7 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 		Model:  model,
 		Prompt: prompt.Prompt,
 		System: config.System,
+		Format: config.Format,
 		Stream: false,
 		Options: generateOptions{
 			NumCtx:        prompt.NumCtx,
@@ -230,6 +232,9 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 }
 
 func validateGenerateConfig(config GenerateConfig) error {
+	if config.Format != "" && config.Format != "json" {
+		return fmt.Errorf("response format must be empty or json")
+	}
 	if len(config.System) > maxSystemBytes || !utf8.ValidString(config.System) {
 		return fmt.Errorf("system prompt exceeds %d bytes or is invalid UTF-8", maxSystemBytes)
 	}
@@ -307,6 +312,7 @@ type generateRequest struct {
 	Model   string          `json:"model"`
 	Prompt  string          `json:"prompt"`
 	System  string          `json:"system,omitempty"`
+	Format  string          `json:"format,omitempty"`
 	Stream  bool            `json:"stream"`
 	Options generateOptions `json:"options"`
 }

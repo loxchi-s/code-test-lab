@@ -281,6 +281,7 @@ func TestGenerateSendsSystemPrompt(t *testing.T) {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
+		if request.Format != "json" { t.Errorf("format = %q, want json", request.Format) }
 		if request.System != system {
 			t.Errorf("system prompt = %q, want %q", request.System, system)
 		}
@@ -297,7 +298,7 @@ func TestGenerateSendsSystemPrompt(t *testing.T) {
 	}
 	defer client.Close()
 	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
-		Temperature: 0.1, RepeatPenalty: 1.1, System: system,
+		Temperature: 0.1, RepeatPenalty: 1.1, System: system, Format: "json",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -323,5 +324,27 @@ func TestGenerateRejectsOversizedSystemPromptBeforeRequest(t *testing.T) {
 	}
 	if requests.Load() != 0 {
 		t.Fatal("invalid system prompt reached the Ollama server")
+	}
+}
+
+func TestGenerateRejectsUnsupportedResponseFormatBeforeRequest(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
+		Temperature: 0.1, RepeatPenalty: 1.1, Format: "xml",
+	})
+	if err == nil {
+		t.Fatal("expected unsupported response format to be rejected")
+	}
+	if requests.Load() != 0 {
+		t.Fatal("unsupported response format reached the Ollama server")
 	}
 }
