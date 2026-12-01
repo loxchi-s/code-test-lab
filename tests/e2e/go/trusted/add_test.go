@@ -39,7 +39,21 @@ func TestCandidateWorkspaceIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestContainerHasNoOutboundNetwork(t *testing.T) {
+func TestContainerHasNoExternalNetworkInterface(t *testing.T) {
+	interfaces, err := os.ReadDir("/sys/class/net")
+	if err != nil {
+		t.Fatalf("read network interfaces: %v", err)
+	}
+	if len(interfaces) != 1 || interfaces[0].Name() != "lo" {
+		names := make([]string, 0, len(interfaces))
+		for _, iface := range interfaces {
+			names = append(names, iface.Name())
+		}
+		t.Fatalf("network interfaces = %v; want loopback only", names)
+	}
+}
+
+func TestContainerCannotEstablishOutboundTCP(t *testing.T) {
 	connection, err := net.DialTimeout("tcp", "1.1.1.1:443", 500*time.Millisecond)
 	if err == nil {
 		_ = connection.Close()
