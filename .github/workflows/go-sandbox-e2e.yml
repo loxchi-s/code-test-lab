@@ -53,7 +53,7 @@ jobs:
       - name: Confirm no E2E container remains
         if: always()
         run: |
-          if docker ps --format '{{.Names}}' | grep -E '^code-test-lab-[a-f0-9]{32}$'; then
+          if docker ps --all --format '{{.Names}}' | grep -E '^code-test-lab-[a-f0-9]{32}$'; then
             echo '::error::Sandbox container leaked'
             exit 1
           fi
