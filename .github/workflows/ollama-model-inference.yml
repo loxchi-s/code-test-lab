@@ -61,8 +61,17 @@ jobs:
           echo "::error::Ollama did not become ready within 120 seconds ($attempt checks)"
           exit 1
 
-      - name: Pull Qwen2.5-Coder 1.5B model
-        run: timeout 15m ollama pull qwen2.5-coder:1.5b
+      - name: Pull and identify Qwen2.5-Coder 1.5B model
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 15m ollama pull qwen2.5-coder:1.5b
+          model_digest="$(curl --fail --silent --show-error --max-time 5 http://127.0.0.1:11434/api/tags | jq -r '.models[] | select(.name == "qwen2.5-coder:1.5b") | .digest')"
+          if [[ ! "$model_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Ollama did not return a full model manifest digest"
+            exit 1
+          fi
+          echo "qwen_model_digest=$model_digest"
 
       - name: Download pinned-family tokenizer asset
         shell: bash
