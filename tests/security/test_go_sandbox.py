@@ -20,7 +20,7 @@ def test_workspace_is_mounted_read_only_with_disposable_executable_cache(
     workspace.mkdir()
     argv = build_docker_command(
         IMAGE_ID,
-        ["env", "GOTOOLCHAIN=local", "go", "test", "-count=1", "./..."],
+        ["/usr/bin/go", "test", "-count=1", "./..."],
         load_execution_policy(POLICY_PATH),
         container_name=CONTAINER_NAME,
         workspace=workspace,
@@ -46,7 +46,17 @@ def test_workspace_is_mounted_read_only_with_disposable_executable_cache(
     assert argv.count("--read-only") == 1
     assert argv.count("--mount") == 1
     assert "--privileged" not in argv
-    assert argv[-5:] == ["GOTOOLCHAIN=local", "go", "test", "-count=1", "./..."]
+    assert argv[-4:] == [IMAGE_ID, "test", "-count=1", "./..."]
+    env_values = [
+        argv[index + 1]
+        for index, value in enumerate(argv[:-1])
+        if value == "--env"
+    ]
+    assert {
+        "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "HOME=/go-cache",
+        "GOCACHE=/go-cache/build", "GOTMPDIR=/go-cache",
+        "GOPATH=/go-cache/gopath", "GOMODCACHE=/go-cache/gomod",
+    }.issubset(env_values)
 
 
 def test_workspace_mount_is_omitted_for_existing_container_calls() -> None:
@@ -125,11 +135,11 @@ def test_real_inference_workflow_executes_only_validated_output_in_go_sandbox() 
     assert "docker pull \"$go_image\"" in script
     assert "cgr.dev/chainguard/go:latest@sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d" in script
     assert "--workspace \"$candidate_dir\"" in script
-    assert "-- /bin/sh -ceu '" in script
-    assert "-- bash" not in script
     assert "--policy ../../config/test-policy.yml" in script
-    assert "GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off" in script
-    assert "go test -mod=readonly -count=1 -v ./..." in script
+    assert "-- /usr/bin/go test -mod=readonly -count=1 -v ./..." in script
+    adapter = (ROOT / "src/code_test_lab/docker.py").read_text(encoding="utf-8")
+    for setting in ("GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOCACHE=/go-cache/build"):
+        assert setting in adapter
     assert "TestAdd" in script
     assert "--network" not in script
     assert "--read-only" not in script
@@ -169,7 +179,7 @@ def test_cli_forwards_workspace_to_the_existing_docker_adapter(
 
     monkeypatch.setattr(sys, "argv", [
         "code-test-lab", "--policy", str(POLICY_PATH), "--image", "local:tag",
-        "--workspace", str(workspace), "--", "go", "test",
+        "--workspace", str(workspace), "--", "/usr/bin/go", "test",
     ])
     monkeypatch.setattr(cli, "resolve_docker_target", lambda: DockerTarget("/usr/bin/docker"))
     monkeypatch.setattr(cli, "resolve_image_id", lambda image, target: IMAGE_ID)
