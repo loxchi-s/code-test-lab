@@ -3,11 +3,11 @@ package outputcontract
 import (
 	"encoding/json"
 	"fmt"
-	"io"
-	"strings"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
+	"strings"
 )
 
 // ValidateFunction accepts a single plain Go function implementing a two-int

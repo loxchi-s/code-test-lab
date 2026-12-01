@@ -281,7 +281,9 @@ func TestGenerateSendsSystemPrompt(t *testing.T) {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		if request.Format != "json" { t.Errorf("format = %q, want json", request.Format) }
+		if request.Format != "json" {
+			t.Errorf("format = %q, want json", request.Format)
+		}
 		if request.System != system {
 			t.Errorf("system prompt = %q, want %q", request.System, system)
 		}
