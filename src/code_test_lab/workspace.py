@@ -54,9 +54,7 @@ def validate_candidate_workspace(workspace: str, allowed_root: str) -> str:
                     suffix = Path(name).suffix
                     if (
                         name in _FORBIDDEN_NAMES
-                        or name.startswith(".env")
-                        or name.startswith("id_rsa")
-                        or name.startswith("id_ed25519")
+                        or name.startswith((".env", "id_rsa", "id_ed25519"))
                         or _SECRET_NAME_PATTERN.search(name) is not None
                         or suffix in _FORBIDDEN_SUFFIXES
                     ):
