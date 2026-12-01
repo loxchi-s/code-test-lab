@@ -135,7 +135,7 @@ def _resolve_workspace(workspace: Path) -> str:
     """Resolve a real directory and reject Docker --mount option injection."""
     try:
         resolved = workspace.resolve(strict=True)
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise ValueError(f"Workspace directory cannot be resolved: {exc}") from exc
     if not resolved.is_dir():
         raise ValueError("Workspace must be an existing directory")
