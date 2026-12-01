@@ -136,7 +136,8 @@ jobs:
           set -euo pipefail
           workspace="$RUNNER_TEMP/model-workspace"
           mkdir -p "$workspace/candidate"
-          jq -er '.output | select(type == "string" and length > 0)' /tmp/model-inference-report.json > "$workspace/candidate/candidate.go"
+          printf 'package candidate\n\n' > "$workspace/candidate/candidate.go"
+          jq -er '.output | select(type == "string" and length > 0)' /tmp/model-inference-report.json >> "$workspace/candidate/candidate.go"
           test -s "$workspace/candidate/candidate.go"
           candidate_bytes="$(wc -c < "$workspace/candidate/candidate.go")"
           if [ "$candidate_bytes" -gt 65536 ]; then
