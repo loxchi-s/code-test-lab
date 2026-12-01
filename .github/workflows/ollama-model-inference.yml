@@ -77,6 +77,15 @@ jobs:
               -model qwen2.5-coder:1.5b \
               -endpoint http://127.0.0.1:11434 \
               -tokenizer-json /tmp/model-assets/tokenizer.json \
+              -num-ctx 16384 \
+              -num-predict 768 \
+              -temperature 0.1 \
+              -top-p 0.3 \
+              -top-k 15 \
+              -repeat-penalty 1.1 \
+              -repeat-last-n 64 \
+              -num-thread 4 \
+              -stop "<|im_end|>" \
               -timeout 15m \
               -require-function Add > /tmp/model-inference-report.json
           cp /tmp/model-inference-report.json model-inference-report.json
