@@ -61,6 +61,23 @@ python -m code_test_lab.isolation \
 
 For untrusted checkouts, use a disposable builder with no proxy credentials or sensitive host mounts. The runner uses the checked-in `config/test-policy.yml` policy and passes arguments directly without a shell. If forced container cleanup cannot be confirmed after a timeout, it returns exit code `125`; inspect the original Docker daemon before retrying. A confirmed timeout cleanup returns `124`.
 
+### Mount a prepared candidate workspace
+
+The optional `--workspace` argument is accepted only when `CODE_TEST_LAB_CANDIDATE_ROOT` points to an absolute trusted staging directory and the candidate workspace is its direct child:
+
+```bash
+export CODE_TEST_LAB_CANDIDATE_ROOT="$RUNNER_TEMP/candidates"
+mkdir -p "$CODE_TEST_LAB_CANDIDATE_ROOT/candidate-001"
+# Stage only reviewed candidate inputs into candidate-001.
+python -m code_test_lab.isolation \
+  --policy config/test-policy.yml \
+  --image code-test-lab:local \
+  --workspace "$CODE_TEST_LAB_CANDIDATE_ROOT/candidate-001" \
+  -- python -m pytest -q
+```
+
+The adapter rejects paths outside that root, symlinks, hard-linked files, special files, excessive directory depth/entry counts, and secret-like names (including `.env*`, credential/token/secret names, private-key extensions, and common credential directories). The staging process remains responsible for content-level secret scanning: filename checks cannot detect credentials embedded in ordinary source files. Do not copy repository secrets, credentials, `.git` metadata, or unreviewed host data into the candidate directory. Keep the staging directory isolated from concurrent writers for the duration of validation.
+
 ## Test another public Python repository
 
 Use **Actions → Python Repository Sandbox → Run workflow**.
