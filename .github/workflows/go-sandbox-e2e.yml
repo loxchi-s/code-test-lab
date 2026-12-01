@@ -43,6 +43,8 @@ jobs:
 
       - name: Run Go candidate through the adapter
         timeout-minutes: 3
+        env:
+          CODE_TEST_LAB_CANDIDATE_ROOT: ${{ github.workspace }}/tests/e2e
         run: |
           python -m code_test_lab.isolation \
             --policy tests/e2e/go/test-policy.yml \
