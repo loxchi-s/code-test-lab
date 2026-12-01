@@ -51,18 +51,18 @@ jobs:
 
       - name: Verify Qwen2.5 tokenizer asset
         run: |
-          headers=/tmp/qwen-tokenizer.headers
-          curl --fail --location --silent --show-error --max-time 60 \
-            --dump-header "$headers" \
-            --output /tmp/qwen-tokenizer.json \
-            https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
-          test -s /tmp/qwen-tokenizer.json
-          repo_commit="$(grep -i '^x-repo-commit:' "$headers" | tail -n 1 | awk '{print $2}' | tr -d '\\r')"
+          model_info="$(curl --fail --location --silent --show-error --max-time 60 \
+            https://huggingface.co/api/models/Qwen/Qwen2.5-Coder-1.5B-Instruct)"
+          repo_commit="$(jq -r '.sha // empty' <<<"$model_info")"
           if [[ ! "$repo_commit" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Hugging Face response did not provide an immutable repository commit"
+            echo "::error::Hugging Face model API did not provide an immutable repository commit"
             exit 1
           fi
           echo "tokenizer_repo_commit=$repo_commit"
+          curl --fail --location --silent --show-error --max-time 60 \
+            --output /tmp/qwen-tokenizer.json \
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$repo_commit/tokenizer.json"
+          test -s /tmp/qwen-tokenizer.json
           sha256sum /tmp/qwen-tokenizer.json
           printf 'Architecture health check tokenizer smoke test' | \
             go run ./cmd/model-smoke -tokenizer-only \
