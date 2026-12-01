@@ -80,23 +80,27 @@ func TestGenerateWithTransientRetryDoesNotRetryCancelledContext(t *testing.T) {
 func TestVerifyModelDigest(t *testing.T) {
 	const digest = "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
 	cases := []struct {
-		name     string
-		expected string
-		actual   string
-		wantErr  bool
+		name             string
+		expected         string
+		actual           string
+		wantVerified     bool
+		wantErr          bool
 	}{
-		{name: "verified expected digest", expected: digest, actual: digest},
-		{name: "case insensitive expected digest", expected: strings.ToUpper(digest), actual: digest},
-		{name: "no expected pin still validates API digest", actual: digest},
+		{name: "verified expected digest", expected: digest, actual: digest, wantVerified: true},
+		{name: "case insensitive expected digest", expected: strings.ToUpper(digest), actual: digest, wantVerified: true},
+		{name: "observed but not pinned", actual: digest},
 		{name: "mismatch", expected: strings.Repeat("a", 64), actual: digest, wantErr: true},
 		{name: "invalid expected", expected: "not-a-digest", actual: digest, wantErr: true},
 		{name: "invalid API digest", actual: "not-a-digest", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := verifyModelDigest(tc.expected, tc.actual)
+			verified, err := verifyModelDigest(tc.expected, tc.actual)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("verifyModelDigest() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if verified != tc.wantVerified {
+				t.Fatalf("verifyModelDigest() verified = %v, want %v", verified, tc.wantVerified)
 			}
 		})
 	}
