@@ -1,0 +1,84 @@
+name: Ollama Auto-Patcher Go Core
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/ollama-autopatcher/**"
+      - ".github/workflows/ollama-autopatcher-go.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ollama-autopatcher-go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-core:
+    name: Go core tests and static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/ollama-autopatcher
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go 1.27
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35 # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - name: Verify Go toolchain
+        run: |
+          go version
+          case "$(go env GOVERSION)" in
+            go1.27.*) ;;
+            *) echo "::error::Expected Go 1.27.x"; exit 1 ;;
+          esac
+
+      - name: Download and verify pinned dependencies
+        run: |
+          go mod download github.com/surya-mp/go-tokenizer@v0.1.4
+          go mod download golang.org/x/text@v0.42.0
+          go mod verify
+          cat go.sum
+
+      - name: Verify Qwen2.5 tokenizer asset
+        run: |
+          hf_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
+          curl --fail --location --silent --show-error --max-time 60 \
+            --output /tmp/qwen-tokenizer.json \
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$hf_revision/tokenizer.json"
+          echo "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539  /tmp/qwen-tokenizer.json" | sha256sum --check
+          printf 'Architecture health check tokenizer smoke test' | \
+            go run ./cmd/model-smoke -tokenizer-only \
+              -tokenizer-json /tmp/qwen-tokenizer.json
+
+      - name: Verify formatting
+        shell: bash
+        run: |
+          gofmt -d .
+          files="$(gofmt -l .)"
+          if [[ -n "$files" ]]; then
+            printf '%s\n' "$files"
+            echo "::error::Go source is not gofmt-clean"
+            exit 1
+          fi
+
+      - name: Verify Makefile formatting target
+        run: make fmt-check
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Run static analysis
+        run: go vet ./...
+
+      - name: Verify model smoke CLI builds
+        run: go build -o /tmp/model-smoke ./cmd/model-smoke

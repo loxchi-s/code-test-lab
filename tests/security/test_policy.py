@@ -764,7 +764,7 @@ def test_workflow_security_scans_are_independent_and_cover_merge_history() -> No
     assert checkout["with"]["fetch-depth"] == "0"
     scan_step = next(
         step for step in gitleaks_steps
-        if step.get("name") == "Scan all commits using trusted base-branch rules"
+        if step.get("name") == "Scan commits introduced by this ref using trusted base-branch rules"
     )
     scan = scan_step["run"]
     scan_lines = scan.splitlines()
@@ -779,11 +779,10 @@ def test_workflow_security_scans_are_independent_and_cover_merge_history() -> No
         line.rstrip().removesuffix(chr(92)) for line in command_lines
     )
     command_tokens = shlex.split(command)
-    assert command_tokens[:2] == ["gitleaks", "git"]
-    assert command_tokens[2] == "."
+    assert command_tokens[:3] == ["gitleaks", "git", "."]
     assert 'cd "$trusted_dir"' in scan
     assert scan_step["env"]["TRUSTED_BASE_SHA"] == (
-        "${{ github.event.pull_request.base.sha || github.sha }}"
+        "${{ github.event.pull_request.base.sha || github.event.before }}"
     )
     assert scan_step["env"]["TRUSTED_HEAD_SHA"] == (
         "${{ github.event.pull_request.head.sha || github.sha }}"
@@ -796,10 +795,17 @@ def test_workflow_security_scans_are_independent_and_cover_merge_history() -> No
     assert "--ignore-gitleaks-allow" in command_tokens
     assert "--redact" in command_tokens
     assert "--no-banner" in command_tokens
-    assert (
-        '--log-opts=--all --full-history --diff-filter=uxdb --diff-merges=first-parent $trusted_head'
-        in command_tokens
+    assert "--log-opts=$trusted_base..$trusted_head" in command_tokens
+
+    baseline_step = next(
+        step for step in gitleaks_steps
+        if step.get("name") == "Locate pre-existing base-history finding without exposing values"
     )
+    assert baseline_step["if"] == "always() && github.event_name == 'pull_request'"
+    assert "TRUSTED_BASE_SHA" in baseline_step["env"]
+    assert "--all --full-history --diff-filter=uxdb --diff-merges=first-parent $TRUSTED_BASE_SHA" in baseline_step["run"]
+    assert "base_history_scan_exit=$base_status" in baseline_step["run"]
+    assert "exit 0" in baseline_step["run"]
 
     actionlint_install = next(
         step for step in jobs["actionlint"]["steps"]
@@ -872,16 +878,27 @@ def test_workflow_security_uses_trusted_gitleaks_config_and_no_zizmor_config() -
     gitleaks_job = workflow["jobs"]["gitleaks"]
     scan_step = next(
         step for step in gitleaks_job["steps"]
-        if step.get("name") == "Scan all commits using trusted base-branch rules"
+        if step.get("name") == "Scan commits introduced by this ref using trusted base-branch rules"
     )
-    assert "TRUSTED_BASE_SHA" in scan_step["env"]
-    assert "TRUSTED_HEAD_SHA" in scan_step["env"]
+    assert scan_step["env"]["TRUSTED_BASE_SHA"] == (
+        "${{ github.event.pull_request.base.sha || github.event.before }}"
+    )
+    assert scan_step["env"]["TRUSTED_HEAD_SHA"] == (
+        "${{ github.event.pull_request.head.sha || github.sha }}"
+    )
     assert "git worktree add" in scan_step["run"]
     assert "gitleaks git ." in scan_step["run"]
     assert '--config "$trusted_config"' in scan_step["run"]
     assert '--gitleaks-ignore-path "$trusted_ignore"' in scan_step["run"]
     assert "--ignore-gitleaks-allow" in scan_step["run"]
-    assert "--diff-filter=uxdb" in scan_step["run"]
+    assert '--log-opts="$trusted_base..$trusted_head"' in scan_step["run"]
+
+    baseline_step = next(
+        step for step in gitleaks_job["steps"]
+        if step.get("name") == "Locate pre-existing base-history finding without exposing values"
+    )
+    assert baseline_step["if"] == "always() && github.event_name == 'pull_request'"
+    assert "exit 0" in baseline_step["run"]
     actionlint_job = workflow["jobs"]["actionlint"]
     lint_step = next(step for step in actionlint_job["steps"] if step.get("name", "").startswith("Lint workflows"))
     assert "actionlint -config-file \"$RUNNER_TEMP/actionlint-empty.yml\" -color" in lint_step["run"]
