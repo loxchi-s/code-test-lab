@@ -72,7 +72,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s\n' 'Write a Go function named Add that returns the sum of two int values. Output only the function.' |
+          set +e
+          printf '%s\n' 'Return exactly one Go function: func Add(a, b int) int { return a + b }. Output only that function. Do not include Markdown fences, a package clause, imports, comments, main, examples, or explanations.' |
             timeout 15m go run ./cmd/model-smoke \
               -model qwen2.5-coder:1.5b \
               -endpoint http://127.0.0.1:11434 \
@@ -88,9 +89,14 @@ jobs:
               -stop "<|im_end|>" \
               -timeout 15m \
               -require-function Add > /tmp/model-inference-report.json
-          cp /tmp/model-inference-report.json model-inference-report.json
+          inference_exit=$?
+          set -e
+          if [ -f /tmp/model-inference-report.json ]; then
+            cp /tmp/model-inference-report.json model-inference-report.json
+          fi
           jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0 and .output_contract_valid == true' \
             /tmp/model-inference-report.json >/dev/null
+          test "$inference_exit" -eq 0
           cat model-inference-report.json
 
       - name: Capture Ollama diagnostics
