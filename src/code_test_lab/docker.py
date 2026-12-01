@@ -141,8 +141,7 @@ def _require_local_workspace_target(target: DockerTarget) -> None:
         try:
             result = subprocess.run(
                 [
-                    target.executable, *target.global_args,
-                    "context", "inspect", "--format",
+                    target.executable, "context", "inspect", "--format",
                     "{{json .Endpoints.docker.Host}}", value,
                 ],
                 check=False, shell=False, timeout=10, capture_output=True, text=True,
