@@ -139,7 +139,7 @@ def _require_local_workspace_target(target: DockerTarget) -> None:
         endpoint = value
     elif option == "--context":
         try:
-            result = subprocess.run(
+            result = subprocess.run(  # nosec B603 - fixed Docker subcommand and argv-only context name.
                 [
                     target.executable, "context", "inspect", "--format",
                     "{{json .Endpoints.docker.Host}}", value,
