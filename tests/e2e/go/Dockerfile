@@ -1,7 +1,12 @@
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:28c39be5a5e1e9b85081c10740e8495f6518a865b23bc6a486637c4b21e74b43
 
-ENV GOCACHE=/tmp/go-cache GOPATH=/tmp/gopath GOMODCACHE=/tmp/gomodcache
+RUN apk update \
+    && apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates-bundle go-1.27=1.27.4-r0 \
+    && test "$(go env GOVERSION)" = "go1.27.4"
+
+ENV GOCACHE=/tmp/go-cache GOPATH=/tmp/gopath GOMODCACHE=/tmp/gomodcache \
+    GOTOOLCHAIN=local HOME=/tmp
 WORKDIR /harness
 COPY trusted/ /harness/
-RUN mkdir -p /tmp/go-cache /tmp/gopath /tmp/gomodcache && chmod 1777 /tmp
 USER 10001:10001
