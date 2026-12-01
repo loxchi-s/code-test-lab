@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/outputcontract"
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/promptbudget"
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/tokenizer"
 )
@@ -37,6 +38,8 @@ type report struct {
 	OutputTokensPerSecond float64  `json:"output_tokens_per_second"`
 	DoneReason            string   `json:"done_reason"`
 	Output                string   `json:"output"`
+	OutputContractValid   bool     `json:"output_contract_valid"`
+	OutputContractError   string   `json:"output_contract_error,omitempty"`
 }
 
 type tokenizerReport struct {
@@ -65,6 +68,7 @@ func main() {
 		repeatLastN     = flag.Int("repeat-last-n", 64, "repeat penalty lookback")
 		numThread       = flag.Int("num-thread", 4, "CPU threads")
 		stopSequence    = flag.String("stop", "<|im_end|>", "model stop sequence")
+		requireFunction = flag.String("require-function", "", "require output to contain only a valid function with this name")
 	)
 	flag.Parse()
 
@@ -180,8 +184,18 @@ func main() {
 		DoneReason:            result.DoneReason,
 		Output:                result.Text,
 	}
+	if *requireFunction != "" {
+		if contractErr := outputcontract.ValidateFunction(result.Text, *requireFunction); contractErr != nil {
+			out.OutputContractError = contractErr.Error()
+		} else {
+			out.OutputContractValid = true
+		}
+	}
 	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
 		fail("encode report: %v", err)
+	}
+	if *requireFunction != "" && !out.OutputContractValid {
+		os.Exit(1)
 	}
 }
 
