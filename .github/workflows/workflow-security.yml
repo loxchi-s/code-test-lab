@@ -78,13 +78,22 @@ jobs:
             : > "$trusted_ignore"
           fi
 
+          report="$RUNNER_TEMP/gitleaks-pr-commits.json"
           cd "$trusted_dir"
+          set +e
           gitleaks git . \
             --config "$trusted_config" \
             --gitleaks-ignore-path "$trusted_ignore" \
             --ignore-gitleaks-allow \
             --redact --no-banner \
+            --report-format json --report-path "$report" \
             --log-opts="$trusted_base..$trusted_head"
+          scan_status=$?
+          set -e
+          if [ -s "$report" ]; then
+            jq -r 'if length == 0 then "No introduced secret findings" else .[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Author, .Date] | @tsv end' "$report"
+          fi
+          exit "$scan_status"
 
       - name: Locate pre-existing base-history finding without exposing values
         if: always() && github.event_name == 'pull_request'
