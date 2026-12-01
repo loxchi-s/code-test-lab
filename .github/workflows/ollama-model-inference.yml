@@ -174,12 +174,7 @@ jobs:
             --policy ../../config/test-policy.yml \
             --image "$go_image" \
             --workspace "$candidate_dir" \
-            -- /bin/sh -ceu ' \
-              export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
-                HOME=/go-cache GOCACHE=/go-cache/build GOTMPDIR=/go-cache \
-                GOPATH=/go-cache/gopath GOMODCACHE=/go-cache/gomod; \
-              exec go test -mod=readonly -count=1 -v ./... \
-            ' \
+            -- /usr/bin/go test -mod=readonly -count=1 -v ./... \
             > go-sandbox-report.txt 2>&1
           sandbox_exit=$?
           set -e
