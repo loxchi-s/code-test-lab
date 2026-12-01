@@ -180,3 +180,16 @@ def test_cli_forwards_workspace_to_the_existing_docker_adapter(
     assert cli.main() == 0
     assert captured["workspace"] == workspace
     assert captured["command"] == ["go", "test"]
+
+
+def test_pinned_go_sandbox_image_is_scanned_for_high_vulnerabilities() -> None:
+    workflow = (ROOT / ".github/workflows/os-package-scan.yml").read_text(encoding="utf-8")
+    image = (
+        "cgr.dev/chainguard/go:latest@sha256:"
+        "21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d"
+    )
+    assert workflow.count(image) == 2
+    assert "Generate Go sandbox image SBOM without executing it" in workflow
+    assert "Verify Go sandbox SBOM contains operating-system packages" in workflow
+    assert "Scan Go sandbox image SBOM with Grype" in workflow
+    assert '"sbom:$RUNNER_TEMP/go-image-sbom.json" --fail-on high' in workflow
