@@ -191,7 +191,7 @@ def test_cli_forwards_workspace_to_the_existing_docker_adapter(
 
     assert cli.main() == 0
     assert captured["workspace"] == workspace
-    assert captured["command"] == ["go", "test"]
+    assert captured["command"] == ["/usr/bin/go", "test"]
 
 
 def test_pinned_go_sandbox_image_is_scanned_for_high_vulnerabilities() -> None:
