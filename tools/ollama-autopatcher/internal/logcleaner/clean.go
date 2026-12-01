@@ -9,7 +9,8 @@ import (
 var (
 	ansiPattern       = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
 	timestampPattern  = regexp.MustCompile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z\\s*")
-	annotationPattern = regexp.MustCompile("^##\\[(?:group|endgroup|command|error|warning|debug|notice)\\]\\s*")
+	groupPattern      = regexp.MustCompile("^##\\[(?:group|endgroup)\\]")
+	annotationPattern = regexp.MustCompile("^##\\[(?:command|error|warning|debug|notice)\\]\\s*")
 	jobPrefixPattern  = regexp.MustCompile("^([^\\t\\r\\n]{1,120})\\t([^\\t\\r\\n]{1,160})\\t")
 )
 
@@ -47,6 +48,11 @@ func Clean(input string, maxLines int) (Result, error) {
 	cleaned := make([]string, 0, len(lines))
 	for _, line := range lines {
 		line = timestampPattern.ReplaceAllString(line, "")
+		// GitHub group markers are presentation-only headings. Remove the whole
+		// line instead of stripping the marker and retaining its heading text.
+		if groupPattern.MatchString(line) {
+			continue
+		}
 		line = annotationPattern.ReplaceAllString(line, "")
 		if match := jobPrefixPattern.FindStringSubmatch(line); match != nil {
 			line = "[job: " + match[1] + "] [step: " + match[2] + "] " + line[len(match[0]):]
