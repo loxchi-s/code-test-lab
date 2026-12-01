@@ -1,4 +1,6 @@
+import json
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import pytest
 
@@ -54,9 +56,6 @@ def test_workspace_rejects_remote_docker_hosts(endpoint: str, tmp_path: Path) ->
 def test_workspace_rejects_remote_docker_context(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    from subprocess import CompletedProcess
-    import json
-
     def inspect_context(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
         assert argv == [
             "/usr/bin/docker", "--context", "remote-ci",
@@ -78,9 +77,6 @@ def test_workspace_rejects_remote_docker_context(
 def test_workspace_accepts_local_docker_context(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    from subprocess import CompletedProcess
-    import json
-
     def inspect_context(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
         return CompletedProcess(
             argv, 0, stdout=json.dumps("unix:///var/run/docker.sock"), stderr="",
