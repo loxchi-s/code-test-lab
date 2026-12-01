@@ -38,7 +38,7 @@ def resolve_docker_target() -> DockerTarget:
         return DockerTarget(docker_executable, ("--context", context))
 
     try:
-        result = subprocess.run(  # nosec B603 - fixed Docker subcommand, argv only, and shell=False.
+        result = subprocess.run(
             [docker_executable, "context", "show"],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
@@ -56,11 +56,8 @@ def resolve_docker_target() -> DockerTarget:
 def _require_pid_limit_support(target: DockerTarget) -> None:
     """Fail closed unless the daemon confirms all resource-limit capabilities."""
     try:
-        result = subprocess.run(  # nosec B603 - Docker executable and subcommand are fixed; target is argv-only.
-            [
-                target.executable, *target.global_args,
-                "info", "--format", "{{json .}}",
-            ],
+        result = subprocess.run(
+            [target.executable, *target.global_args, "info", "--format", "{{json .}}"],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
     except subprocess.TimeoutExpired as exc:
@@ -99,11 +96,8 @@ def resolve_image_id(image: str, docker_target: DockerTarget | None = None) -> s
     target = docker_target or resolve_docker_target()
     _require_pid_limit_support(target)
     try:
-        result = subprocess.run(  # nosec B603 - executable and inspect argv are fixed; image is validated.
-            [
-                target.executable, *target.global_args,
-                "image", "inspect", "--format", "{{json .}}", image,
-            ],
+        result = subprocess.run(
+            [target.executable, *target.global_args, "image", "inspect", "--format", "{{json .}}", image],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
     except subprocess.TimeoutExpired as exc:
@@ -120,8 +114,7 @@ def resolve_image_id(image: str, docker_target: DockerTarget | None = None) -> s
     config = metadata.get("Config")
     if not isinstance(config, dict):
         raise TypeError("Docker image metadata is missing Config")
-    volumes = config.get("Volumes")
-    if volumes:
+    if config.get("Volumes"):
         raise ValueError("Docker images declaring volumes are not permitted")
     image_id = metadata.get("Id")
     if not isinstance(image_id, str) or not _IMAGE_ID_PATTERN.fullmatch(image_id):
@@ -164,7 +157,11 @@ def build_docker_command(
         "run", "--rm", "--name", container_name,
         "--network", "none", "--read-only",
         *workspace_mount,
-        "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,size={execution['tmpfs_size']}",
+        "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
+        # Go must execute its freshly compiled test binary. Keep that executable
+        # scratch area separate, memory-bounded, and outside the read-only workspace.
+        "--tmpfs", f"/go-tmp:rw,exec,nosuid,nodev,size={execution['tmpfs_size']}",
+        "--env", "GOTMPDIR=/go-tmp",
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
         "--cpus", str(execution["cpus"]),
@@ -206,11 +203,8 @@ def remove_container(
         )
         return False
     try:
-        result = subprocess.run(  # nosec B603 - fixed cleanup argv and validated generated container name.
-            [
-                target.executable, *target.global_args,
-                "rm", "--force", container_name,
-            ],
+        result = subprocess.run(
+            [target.executable, *target.global_args, "rm", "--force", container_name],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired) as exc:
