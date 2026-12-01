@@ -411,7 +411,6 @@ func TestGenerateWithConfigSendsExplicitZeroSamplingValues(t *testing.T) {
 	}
 }
 
-
 func TestModelDigestReadsExactManifestFromOllama(t *testing.T) {
 	const digest = "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
