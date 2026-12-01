@@ -51,10 +51,10 @@ jobs:
 
       - name: Verify Qwen2.5 tokenizer asset
         run: |
-          tokenizer_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
+          hf_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
           curl --fail --location --silent --show-error --max-time 60 \
             --output /tmp/qwen-tokenizer.json \
-            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$tokenizer_revision/tokenizer.json"
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$hf_revision/tokenizer.json"
           echo "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539  /tmp/qwen-tokenizer.json" | sha256sum --check
           printf 'Architecture health check tokenizer smoke test' | \
             go run ./cmd/model-smoke -tokenizer-only \
@@ -69,6 +69,9 @@ jobs:
             echo "::error::Go source is not gofmt-clean"
             exit 1
           fi
+
+      - name: Verify Makefile formatting target
+        run: make fmt-check
 
       - name: Run unit tests with race detector
         run: go test -race -count=1 ./...

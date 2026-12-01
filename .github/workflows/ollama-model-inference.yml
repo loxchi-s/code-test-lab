@@ -85,10 +85,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/model-assets
-          tokenizer_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
+          hf_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
           curl --fail --location --silent --show-error --max-time 120 \
             --output /tmp/model-assets/tokenizer.json \
-            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$tokenizer_revision/tokenizer.json"
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$hf_revision/tokenizer.json"
           echo "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539  /tmp/model-assets/tokenizer.json" | sha256sum --check
 
       - name: Run exactly one inference without retry
@@ -120,7 +120,7 @@ jobs:
           if [ -s /tmp/model-inference-report.json ]; then
             cp /tmp/model-inference-report.json model-inference-report.json
             jq -r '"status=" + (.status|tostring) + " attempts=" + (.attempts|tostring) + " retries=" + (.retry_count|tostring) + " output_contract_valid=" + (.output_contract_valid|tostring) + "\\ncontract_error=" + (.output_contract_error // "none") + "\\n--- model output ---\\n" + (.output // "")' /tmp/model-inference-report.json
-            jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0 and .output_contract_valid == true' /tmp/model-inference-report.json >/dev/null
+            jq -e --arg digest "$OLLAMA_MODEL_DIGEST" '.status == "complete" and .model_digest == $digest and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0 and .output_contract_valid == true' /tmp/model-inference-report.json >/dev/null
           else
             echo "Inference produced no JSON report (exit=$inference_exit)"
             exit 1
