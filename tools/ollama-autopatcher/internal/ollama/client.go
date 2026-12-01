@@ -24,6 +24,7 @@ const (
 	maxRequestBytes   = 12 << 20
 	maxResponseBytes  = 1 << 20
 	maxPromptBytes    = 2 << 20
+	maxSystemBytes    = 16 << 10
 	maxContextSize    = 1 << 20
 	maxRequestTimeout = 30 * time.Minute
 )
@@ -46,6 +47,7 @@ type GenerateConfig struct {
 	omitRepeatLastN bool
 	NumThread       int
 	Stop            []string
+	System          string
 }
 
 // Response contains model output, server-reported token usage, and phase timings.
@@ -154,6 +156,7 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 	payload := generateRequest{
 		Model:  model,
 		Prompt: prompt.Prompt,
+		System: config.System,
 		Stream: false,
 		Options: generateOptions{
 			NumCtx:        prompt.NumCtx,
@@ -227,6 +230,9 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 }
 
 func validateGenerateConfig(config GenerateConfig) error {
+	if len(config.System) > maxSystemBytes || !utf8.ValidString(config.System) {
+		return fmt.Errorf("system prompt exceeds %d bytes or is invalid UTF-8", maxSystemBytes)
+	}
 	if len(config.Stop) > 8 {
 		return fmt.Errorf("at most 8 stop sequences are allowed")
 	}
@@ -300,6 +306,7 @@ func responseFromEnvelope(envelope generateResponse, fallbackModel string) Respo
 type generateRequest struct {
 	Model   string          `json:"model"`
 	Prompt  string          `json:"prompt"`
+	System  string          `json:"system,omitempty"`
 	Stream  bool            `json:"stream"`
 	Options generateOptions `json:"options"`
 }

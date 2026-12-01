@@ -271,3 +271,57 @@ func TestGenerateHonorsContextCancellation(t *testing.T) {
 		t.Fatal("expected cancelled context to abort request")
 	}
 }
+
+func TestGenerateSendsSystemPrompt(t *testing.T) {
+	const system = "Return only raw Go source. Never use Markdown fences."
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request generateRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode request: %v", err)
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if request.System != system {
+			t.Errorf("system prompt = %q, want %q", request.System, system)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(generateResponse{
+			Model: "model:latest", Response: "func Add(a, b int) int { return a + b }",
+			Done: true, DoneReason: "stop", PromptEvalCount: 10, EvalCount: 12,
+		})
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
+		Temperature: 0.1, RepeatPenalty: 1.1, System: system,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGenerateRejectsOversizedSystemPromptBeforeRequest(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
+		Temperature: 0.1, RepeatPenalty: 1.1, System: strings.Repeat("x", maxSystemBytes+1),
+	})
+	if err == nil {
+		t.Fatal("expected oversized system prompt to be rejected")
+	}
+	if requests.Load() != 0 {
+		t.Fatal("invalid system prompt reached the Ollama server")
+	}
+}

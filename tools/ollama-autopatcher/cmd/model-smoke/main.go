@@ -15,6 +15,8 @@ import (
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/tokenizer"
 )
 
+const defaultSystemPrompt = "You are a Go code generator. Return exactly one valid Go function named Add with signature func Add(a, b int) int. Its body must return a + b. Output only raw Go source for that function. Never use Markdown fences, package declarations, imports, comments, or any other text."
+
 type report struct {
 	Status                string   `json:"status"`
 	Error                 string   `json:"error,omitempty"`
@@ -70,6 +72,7 @@ func main() {
 		repeatLastN     = flag.Int("repeat-last-n", 64, "repeat penalty lookback")
 		numThread       = flag.Int("num-thread", 4, "CPU threads")
 		stopSequence    = flag.String("stop", "<|im_end|>", "model stop sequence")
+		systemPrompt    = flag.String("system", defaultSystemPrompt, "Ollama system instruction")
 		requireFunction = flag.String("require-function", "", "require output to contain only a valid function with this name")
 	)
 	flag.Parse()
@@ -127,6 +130,7 @@ func main() {
 		RepeatLastN:   *repeatLastN,
 		NumThread:     *numThread,
 		Stop:          []string{*stopSequence},
+		System:        *systemPrompt,
 	}
 	started := time.Now()
 	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
