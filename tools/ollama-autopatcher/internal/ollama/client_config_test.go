@@ -20,7 +20,7 @@ func TestGenerateWithConfigSendsSamplingOptionsAndReturnsMetrics(t *testing.T) {
 			return
 		}
 		options := request.Options
-		if options.Temperature != 0.1 || options.TopP != 0.3 || options.TopK != 15 ||
+		if options.Temperature != 0.1 || options.TopP == nil || *options.TopP != 0.3 || options.TopK == nil || *options.TopK != 15 ||
 			options.RepeatPenalty != 1.1 || options.RepeatLastN == nil || *options.RepeatLastN != 64 || options.NumThread != 4 ||
 			len(options.Stop) != 1 || options.Stop[0] != "<|im_end|>" {
 			t.Errorf("sampling options mismatch: %+v", options)
