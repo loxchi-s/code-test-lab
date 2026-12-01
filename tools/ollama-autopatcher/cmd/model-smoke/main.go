@@ -225,7 +225,7 @@ func generateWithTransientRetry(ctx context.Context, generate func() (ollama.Res
 		case <-timer.C:
 		}
 	}
-	return response, maxInferenceRetries+1, maxInferenceRetries, fmt.Errorf("inference retry loop exhausted")
+	return response, maxInferenceRetries + 1, maxInferenceRetries, fmt.Errorf("inference retry loop exhausted")
 }
 
 func isTransientInferenceError(err error) bool {
