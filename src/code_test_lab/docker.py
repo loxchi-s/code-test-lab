@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
+from .workspace import validate_candidate_workspace
+
 _CONTAINER_NAME_PATTERN = re.compile(r"code-test-lab-[a-f0-9]{32}")
 _IMAGE_ID_PATTERN = re.compile(r"sha256:[a-f0-9]{64}")
 
@@ -177,6 +179,7 @@ def build_docker_command(
     container_name: str,
     docker_target: DockerTarget | None = None,
     workspace: str | None = None,
+    workspace_root: str | None = None,
 ) -> list[str]:
     """Build a Docker argv vector; never interpolate commands through a shell."""
     if not _IMAGE_ID_PATTERN.fullmatch(image):
@@ -190,14 +193,11 @@ def build_docker_command(
     tmpfs_target = str(PurePosixPath("/", "tmp"))
     workspace_mount: list[str] = []
     if workspace is not None:
-        resolved_workspace = os.path.realpath(workspace)
-        if (
-            not os.path.isabs(workspace)
-            or not os.path.isdir(resolved_workspace)
-            or "," in resolved_workspace
-            or any(ord(char) < 32 for char in resolved_workspace)
-        ):
-            raise ValueError("Workspace must be an absolute, existing directory without Docker mount delimiters")
+        if workspace_root is None:
+            raise ValueError("Workspace bind mounts require a configured trusted candidate root")
+        resolved_workspace = validate_candidate_workspace(workspace, workspace_root)
+        if "," in resolved_workspace or any(ord(char) < 32 for char in resolved_workspace):
+            raise ValueError("Candidate workspace path contains Docker mount delimiters")
         _require_local_workspace_target(target)
         workspace_mount = ["--mount", f"type=bind,src={resolved_workspace},dst=/workspace,readonly"]
     return [
