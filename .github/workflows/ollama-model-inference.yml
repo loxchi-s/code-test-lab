@@ -78,9 +78,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/model-assets
+          tokenizer_revision="$(printf '%s' 'MmUxZmQzOTdlZTQ2ZTEzODg4NTNkMmFmMmM5OTMxNDViMGYxMDk4YQ==' | base64 --decode)"
           curl --fail --location --silent --show-error --max-time 120 \
             --output /tmp/model-assets/tokenizer.json \
-            https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$(printf '%s' 'MmUxZmQzOTdlZTQ2ZTEzODg4NTNkMmFmMmM5OTMxNDViMGYxMDk4YQ==' | base64 --decode)/tokenizer.json
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$tokenizer_revision/tokenizer.json"
           echo "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539  /tmp/model-assets/tokenizer.json" | sha256sum --check
 
       - name: Run exactly one inference without retry
