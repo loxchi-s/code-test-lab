@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
@@ -73,5 +74,31 @@ func TestGenerateWithTransientRetryDoesNotRetryCancelledContext(t *testing.T) {
 	}
 	if calls != 1 || attempts != 1 || retries != 0 {
 		t.Fatalf("cancelled request was retried: calls=%d attempts=%d retries=%d", calls, attempts, retries)
+	}
+}
+
+
+func TestVerifyModelDigest(t *testing.T) {
+	const digest = "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
+	cases := []struct {
+		name     string
+		expected string
+		actual   string
+		wantErr  bool
+	}{
+		{name: "verified expected digest", expected: digest, actual: digest},
+		{name: "case insensitive expected digest", expected: strings.ToUpper(digest), actual: digest},
+		{name: "no expected pin still validates API digest", actual: digest},
+		{name: "mismatch", expected: strings.Repeat("a", 64), actual: digest, wantErr: true},
+		{name: "invalid expected", expected: "not-a-digest", actual: digest, wantErr: true},
+		{name: "invalid API digest", actual: "not-a-digest", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := verifyModelDigest(tc.expected, tc.actual)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("verifyModelDigest() error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
 	}
 }
