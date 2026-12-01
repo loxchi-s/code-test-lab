@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net"
 	"testing"
+
+	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
 )
 
 func TestValidModelDigest(t *testing.T) {
