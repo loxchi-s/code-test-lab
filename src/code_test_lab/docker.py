@@ -136,6 +136,7 @@ def build_docker_command(
     *,
     container_name: str,
     docker_target: DockerTarget | None = None,
+    workspace: str | None = None,
 ) -> list[str]:
     """Build a Docker argv vector; never interpolate commands through a shell."""
     if not _IMAGE_ID_PATTERN.fullmatch(image):
@@ -147,10 +148,22 @@ def build_docker_command(
 
     target = docker_target or DockerTarget("docker")
     tmpfs_target = str(PurePosixPath("/", "tmp"))
+    workspace_mount: list[str] = []
+    if workspace is not None:
+        resolved_workspace = os.path.realpath(workspace)
+        if (
+            not os.path.isabs(workspace)
+            or not os.path.isdir(resolved_workspace)
+            or "," in resolved_workspace
+            or any(ord(char) < 32 for char in resolved_workspace)
+        ):
+            raise ValueError("Workspace must be an absolute, existing directory without Docker mount delimiters")
+        workspace_mount = ["--mount", f"type=bind,src={resolved_workspace},dst=/workspace,readonly"]
     return [
         target.executable, *target.global_args,
         "run", "--rm", "--name", container_name,
         "--network", "none", "--read-only",
+        *workspace_mount,
         "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,size={execution['tmpfs_size']}",
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
