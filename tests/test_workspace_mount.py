@@ -33,7 +33,6 @@ def test_go_build_uses_separate_bounded_executable_tmpfs() -> None:
     ]
     assert f"/tmp:rw,noexec,nosuid,nodev,size={POLICY['tmpfs_size']}" in tmpfs_mounts
     assert f"/go-tmp:rw,exec,nosuid,nodev,size={POLICY['tmpfs_size']}" in tmpfs_mounts
-    assert argv[argv.index("--env", argv.index("/go-tmp:rw,exec,nosuid,nodev,size=") if False else 0):] is not None
     assert "GOTMPDIR=/go-tmp" in argv
 
 
