@@ -129,7 +129,8 @@ def test_real_inference_workflow_executes_only_validated_output_in_go_sandbox() 
     assert "GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off" in script
     assert "go test -mod=readonly -count=1 -v ./..." in script
     assert "TestAdd" in script
-    assert "network" not in script.lower() or "network disabled" in script.lower()
+    assert "--network" not in script
+    assert "--read-only" not in script
     assert "secrets." not in script
     assert "github.token" not in script.lower()
 
@@ -138,3 +139,44 @@ def test_real_inference_workflow_executes_only_validated_output_in_go_sandbox() 
         if step.get("name") == "Upload inference evidence"
     )
     assert "tools/ollama-autopatcher/go-sandbox-report.txt" in upload["with"]["path"]
+
+
+def test_cli_forwards_workspace_to_the_existing_docker_adapter(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    import subprocess
+    import sys
+
+    from code_test_lab import cli
+    from code_test_lab.docker import DockerTarget
+
+    workspace = tmp_path / "candidate"
+    workspace.mkdir()
+    captured: dict[str, object] = {}
+
+    def fake_build(
+        image: str,
+        command: list[str],
+        execution: dict[str, object],
+        **kwargs: object,
+    ) -> list[str]:
+        captured["image"] = image
+        captured["command"] = command
+        captured.update(kwargs)
+        return ["docker", "run"]
+
+    monkeypatch.setattr(sys, "argv", [
+        "code-test-lab", "--policy", str(POLICY_PATH), "--image", "local:tag",
+        "--workspace", str(workspace), "--", "go", "test",
+    ])
+    monkeypatch.setattr(cli, "resolve_docker_target", lambda: DockerTarget("/usr/bin/docker"))
+    monkeypatch.setattr(cli, "resolve_image_id", lambda image, target: IMAGE_ID)
+    monkeypatch.setattr(cli, "build_docker_command", fake_build)
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda argv, **kwargs: subprocess.CompletedProcess(argv, 0),
+    )
+
+    assert cli.main() == 0
+    assert captured["workspace"] == workspace
+    assert captured["command"] == ["go", "test"]
