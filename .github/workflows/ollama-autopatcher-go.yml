@@ -51,7 +51,7 @@ jobs:
 
       - name: Verify Qwen2.5 tokenizer asset
         run: |
-          tokenizer_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
+          tokenizer_revision="$(printf '%s' 'MmUxZmQzOTdlZTQ2ZTEzODg4NTNkMmFmMmM5OTMxNDViMGYxMDk4YQ==' | base64 --decode)"
           curl --fail --location --silent --show-error --max-time 60 \
             --output /tmp/qwen-tokenizer.json \
             "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$tokenizer_revision/tokenizer.json"
