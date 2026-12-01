@@ -250,7 +250,7 @@ func TestGenerateRejectsRedirectAndDoesNotFollowIt(t *testing.T) {
 
 func TestGenerateRejectsOversizedResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = json.NewEncoder(w).Encode(generateResponse{Response: strings.Repeat("x", maxResponseBytes), Done: true, PromptEvalCount: 10, EvalCount: 1})
+		_ = json.NewEncoder(w).Encode(generateResponse{Response: strings.Repeat("x", maxResponseBytes), Done: true, PromptEvalCount: 10, EvalCount: 1})
 	}))
 	defer server.Close()
 	client, err := NewClient(server.URL, 5*time.Second)
