@@ -167,7 +167,7 @@ jobs:
           }
           EOF
           chmod 644 "$candidate_dir/add_test.go"
-          go_image='golang:1.27.4-bookworm@sha256:8c4f7ee39e95f12739404475e5be21f2be462ddeb4470eb0f88f5edbd330a375'
+          go_image='cgr.dev/chainguard/go:latest@sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d'
           docker pull "$go_image"
           set +e
           PYTHONPATH=../../src python -m code_test_lab.isolation \
