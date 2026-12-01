@@ -193,3 +193,13 @@ def test_pinned_go_sandbox_image_is_scanned_for_high_vulnerabilities() -> None:
     assert "Verify Go sandbox SBOM contains operating-system packages" in workflow
     assert "Scan Go sandbox image SBOM with Grype" in workflow
     assert '"sbom:$RUNNER_TEMP/go-image-sbom.json" --fail-on high' in workflow
+
+
+def test_workspace_symlink_loop_is_rejected_as_invalid_input(tmp_path: Path) -> None:
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop, target_is_directory=True)
+    with pytest.raises(ValueError, match="Workspace directory cannot be resolved"):
+        build_docker_command(
+            IMAGE_ID, ["go", "test"], load_execution_policy(POLICY_PATH),
+            container_name=CONTAINER_NAME, workspace=loop,
+        )
