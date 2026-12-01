@@ -26,12 +26,20 @@ var noise = map[string]struct{}{
 	"post checkout":                {},
 }
 
-func Clean(input string, maxLines int) (string, error) {
+// Result reports both the cleaned log and whether line retention discarded evidence.
+type Result struct {
+	Text          string
+	Truncated     bool
+	DroppedLines  int
+	RetainedLines int
+}
+
+func Clean(input string, maxLines int) (Result, error) {
 	if maxLines < 1 || maxLines > maxRetainedLines {
-		return "", fmt.Errorf("maxLines must be between 1 and %d", maxRetainedLines)
+		return Result{}, fmt.Errorf("maxLines must be between 1 and %d", maxRetainedLines)
 	}
 	if len(input) > maxLogBytes {
-		return "", fmt.Errorf("log exceeds %d bytes", maxLogBytes)
+		return Result{}, fmt.Errorf("log exceeds %d bytes", maxLogBytes)
 	}
 	input = strings.ReplaceAll(input, "\r\n", "\n")
 	input = strings.ReplaceAll(input, "\r", "\n")
@@ -49,10 +57,18 @@ func Clean(input string, maxLines int) (string, error) {
 		}
 		cleaned = append(cleaned, line)
 	}
+
+	droppedLines := 0
 	if len(cleaned) > maxLines {
-		cleaned = cleaned[len(cleaned)-maxLines:]
+		droppedLines = len(cleaned) - maxLines
+		cleaned = cleaned[droppedLines:]
 	}
-	return strings.Join(cleaned, "\n"), nil
+	return Result{
+		Text:          strings.Join(cleaned, "\n"),
+		Truncated:     droppedLines > 0,
+		DroppedLines:  droppedLines,
+		RetainedLines: len(cleaned),
+	}, nil
 }
 
 func isNoise(line string) bool {
