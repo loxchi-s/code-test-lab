@@ -61,8 +61,7 @@ def test_workspace_rejects_remote_docker_context(
 ) -> None:
     def inspect_context(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
         assert argv == [
-            "/usr/bin/docker", "--context", "remote-ci",
-            "context", "inspect", "--format", "{{json .Endpoints.docker.Host}}",
+            "/usr/bin/docker", "context", "inspect", "--format", "{{json .Endpoints.docker.Host}}",
             "remote-ci",
         ]
         return CompletedProcess(argv, 0, stdout=json.dumps("ssh://docker.example"), stderr="")
