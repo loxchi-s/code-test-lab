@@ -123,7 +123,7 @@ def test_real_inference_workflow_executes_only_validated_output_in_go_sandbox() 
     script = sandbox["run"]
     assert "jq -er '.output | strings | select(length > 0)'" in script
     assert "docker pull \"$go_image\"" in script
-    assert "golang:1.27.4-bookworm@sha256:8c4f7ee39e95f12739404475e5be21f2be462ddeb4470eb0f88f5edbd330a375" in script
+    assert "cgr.dev/chainguard/go:latest@sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d" in script
     assert "--workspace \"$candidate_dir\"" in script
     assert "--policy ../../config/test-policy.yml" in script
     assert "GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off" in script
