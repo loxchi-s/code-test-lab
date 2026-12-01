@@ -221,9 +221,7 @@ func generateWithTransientRetry(ctx context.Context, generate func() (ollama.Res
 		timer := time.NewTimer(250 * time.Millisecond)
 		select {
 		case <-ctx.Done():
-			if !timer.Stop() {
-				<-timer.C
-			}
+			timer.Stop()
 			return response, attempt, attempt - 1, ctx.Err()
 		case <-timer.C:
 		}
