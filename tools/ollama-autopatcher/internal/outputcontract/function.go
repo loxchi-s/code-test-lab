@@ -8,7 +8,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"strings"
 )
 
 // ValidateFunction accepts a single plain Go function implementing a two-int
@@ -78,7 +77,7 @@ func isInt(expression ast.Expr) bool {
 	return ok && identifier.Name == "int"
 }
 
- // ParseCodeJSON extracts the sole code field from Ollama's constrained JSON response.
+// ParseCodeJSON extracts the sole code field from Ollama's constrained JSON response.
 func ParseCodeJSON(output string) (string, error) {
 	var envelope struct {
 		Code string `json:"code"`
