@@ -101,6 +101,7 @@ After the output-contract validator accepts the model response, CI creates a dis
 - Isolation: network disabled, read-only container root, non-root UID/GID 10001, all capabilities dropped, no-new-privileges, and the existing 2 GiB memory / 2 CPU / 256 PID / 20-minute policy.
 - Writable storage: `/tmp` is a bounded no-exec tmpfs. Go build cache and temporary compiler output use a separate 512 MiB disposable `/go-cache` tmpfs because `go test` must execute its compiled test binary.
 - Dependency policy: `GOTOOLCHAIN=local`, `GOPROXY=off`, `GOSUMDB=off`, and `-mod=readonly`; the smoke test uses only the Go standard library and does not download dependencies.
+- Image supply chain: CI creates an OS-package SBOM for the exact pinned Go image and runs Grype with a high-severity failure threshold; the workflow refuses to pass if the SBOM contains no recognized OS packages.
 - Evidence: the Go sandbox report is uploaded with the inference report. Container cleanup is automatic on normal completion; the adapter attempts bounded cleanup after timeout or interruption.
 
 The current AST contract accepts only one `Add(a, b int) int` function whose body returns the sum of its two parameters; the sandbox executes that validated function and the trusted tests, not unrestricted model output. If later contracts permit more expressive code, the same container boundary remains defense-in-depth and is not equivalent to a dedicated VM or hardened micro-VM.
