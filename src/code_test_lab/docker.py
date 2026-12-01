@@ -177,6 +177,16 @@ def build_docker_command(
             "--workdir", _WORKSPACE_CONTAINER_PATH,
             "--tmpfs", f"{_WORKSPACE_CACHE_PATH}:rw,exec,nosuid,nodev,size=512m",
         ])
+        argv.extend([
+            "--env", "GOTOOLCHAIN=local",
+            "--env", "GOPROXY=off",
+            "--env", "GOSUMDB=off",
+            "--env", "HOME=/go-cache",
+            "--env", "GOCACHE=/go-cache/build",
+            "--env", "GOTMPDIR=/go-cache",
+            "--env", "GOPATH=/go-cache/gopath",
+            "--env", "GOMODCACHE=/go-cache/gomod",
+        ])
     argv.extend([
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
