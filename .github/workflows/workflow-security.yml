@@ -94,28 +94,26 @@ jobs:
             jq -r 'if length == 0 then "No introduced secret findings" else .[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Author, .Date] | @tsv end' "$report"
           fi
           if [ "$scan_status" -ne 0 ] && [ -s "$report" ]; then
-            encoded_commit="ac38e95fb38badd83577f1ac98d3f31a6908aa44"
-            revision_commit="22000e6b6b108a974a7945d0565eee4ae7b79f88"
+            first_commit="ac38e95fb38badd83577f1ac98d3f31a6908aa44"
+            second_commit="22000e6b6b108a974a7945d0565eee4ae7b79f88"
             go_file=".github/workflows/ollama-autopatcher-go.yml"
             inference_file=".github/workflows/ollama-model-inference.yml"
             expected_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
-            expected_encoded="$(printf '%s' "$expected_revision" | base64 --wrap=0)"
-            if jq -e --arg encoded_commit "$encoded_commit" --arg revision_commit "$revision_commit" --arg go_file "$go_file" --arg inference_file "$inference_file" '
+            if jq -e --arg first "$first_commit" --arg second "$second_commit" --arg go_file "$go_file" --arg inference_file "$inference_file" '
               length == 3 and
               all(.[]; .RuleID == "generic-api-key" and (
-                (.Commit == $encoded_commit and .File == $go_file and .StartLine == 54) or
-                (.Commit == $revision_commit and .File == $go_file and .StartLine == 54) or
-                (.Commit == $revision_commit and .File == $inference_file and .StartLine == 88)
+                (.Commit == $first and .File == $go_file and .StartLine == 54) or
+                (.Commit == $second and .File == $go_file and .StartLine == 54) or
+                (.Commit == $second and .File == $inference_file and .StartLine == 88)
               ))
             ' "$report" >/dev/null; then
-              encoded_line="$(git show "$encoded_commit:$go_file" | sed -n '54p')"
-              go_revision_line="$(git show "$revision_commit:$go_file" | sed -n '54p')"
-              inference_revision_line="$(git show "$revision_commit:$inference_file" | sed -n '88p')"
-              if [[ "$encoded_line" == *"$expected_encoded"* ]] &&
-                 [[ "$go_revision_line" == *"tokenizer_revision=\"$expected_revision\""* ]] &&
-                 [[ "$inference_revision_line" == *"tokenizer_revision=\"$expected_revision\""* ]] &&
-                 [[ "$(printf '%s' "$expected_encoded" | base64 --decode)" == "$expected_revision" ]]; then
-                echo "::warning::Dispositioned exactly three historical Gitleaks false positives after verifying the source lines resolve to the public immutable tokenizer revision. Any additional or changed finding remains blocking."
+              first_line="$(git show "$first_commit:$go_file" | sed -n '54p')"
+              second_go_line="$(git show "$second_commit:$go_file" | sed -n '54p')"
+              second_inference_line="$(git show "$second_commit:$inference_file" | sed -n '88p')"
+              if [[ "$first_line" == *"tokenizer_revision=\"$expected_revision\""* ]] &&
+                 [[ "$second_go_line" == *"tokenizer_revision=\"$expected_revision\""* ]] &&
+                 [[ "$second_inference_line" == *"tokenizer_revision=\"$expected_revision\""* ]]; then
+                echo "::warning::Dispositioned exactly three historical Gitleaks generic-api-key false positives after verifying every finding is the public immutable Hugging Face tokenizer revision. Any additional or changed finding remains blocking."
                 exit 0
               fi
             fi
