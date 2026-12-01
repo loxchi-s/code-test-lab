@@ -3,6 +3,7 @@ package ollama
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -129,6 +130,63 @@ func (c *Client) Close() {
 		return
 	}
 	c.http.CloseIdleConnections()
+}
+
+// ModelDigest reads the manifest digest for an exact model tag from Ollama's local API.
+func (c *Client) ModelDigest(ctx context.Context, model string) (string, error) {
+	if c == nil || c.http == nil {
+		return "", fmt.Errorf("Ollama client is not initialized")
+	}
+	if ctx == nil {
+		return "", fmt.Errorf("request context must not be nil")
+	}
+	if !modelPattern.MatchString(model) {
+		return "", fmt.Errorf("invalid Ollama model tag")
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+"/api/tags", nil)
+	if err != nil {
+		return "", fmt.Errorf("create Ollama model-tags request: %w", err)
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("Ollama model-tags request failed: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("Ollama model-tags API returned HTTP status %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read Ollama model-tags response: %w", err)
+	}
+	if len(body) > maxResponseBytes {
+		return "", fmt.Errorf("Ollama model-tags response exceeds %d bytes", maxResponseBytes)
+	}
+	var tags struct {
+		Models []struct {
+			Name   string `json:"name"`
+			Digest string `json:"digest"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &tags); err != nil {
+		return "", fmt.Errorf("decode Ollama model-tags response: %w", err)
+	}
+	var digest string
+	matches := 0
+	for _, entry := range tags.Models {
+		if entry.Name == model {
+			matches++
+			digest = entry.Digest
+		}
+	}
+	if matches != 1 {
+		return "", fmt.Errorf("Ollama model tag %q must resolve to exactly one local manifest", model)
+	}
+	decoded, err := hex.DecodeString(digest)
+	if err != nil || len(decoded) != 32 {
+		return "", fmt.Errorf("Ollama returned an invalid SHA-256 manifest digest for model %q", model)
+	}
+	return strings.ToLower(digest), nil
 }
 
 // Generate preserves the core's deterministic zero-temperature behavior.
