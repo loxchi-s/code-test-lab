@@ -16,7 +16,10 @@ POLICY = load_execution_policy(ROOT / "config/test-policy.yml")
 def test_workspace_is_mounted_read_only_at_fixed_destination(tmp_path: Path) -> None:
     argv = build_docker_command(
         IMAGE_ID, ["go", "test", "./..."], POLICY,
-        container_name=CONTAINER_NAME, docker_target=DockerTarget("/usr/bin/docker", ("--host", "unix:///var/run/docker.sock")),
+        container_name=CONTAINER_NAME,
+        docker_target=DockerTarget(
+            "/usr/bin/docker", ("--host", "unix:///var/run/docker.sock"),
+        ),
         workspace=str(tmp_path),
     )
     mount = argv[argv.index("--mount") + 1]
