@@ -11,8 +11,8 @@ vet:
 
 fmt-check:
 	@set -eu; \
-	files="$(gofmt -l .)"; \
-	if [ -n "$files" ]; then printf '%s\n' "$files"; exit 1; fi
+	gofmt_files="$(gofmt -l .)"; \
+	if [ -n "${gofmt_files}" ]; then printf '%s\n' "${gofmt_files}"; exit 1; fi
 
 model-smoke:
 	$(GO) run ./cmd/model-smoke -tokenizer-json "$(TOKENIZER_JSON)"
