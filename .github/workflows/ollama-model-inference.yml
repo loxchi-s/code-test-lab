@@ -77,10 +77,11 @@ jobs:
               -model qwen2.5-coder:1.5b \
               -endpoint http://127.0.0.1:11434 \
               -tokenizer-json /tmp/model-assets/tokenizer.json \
-              -timeout 15m > /tmp/model-inference-report.json
-          jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0' \
-            /tmp/model-inference-report.json >/dev/null
+              -timeout 15m \
+              -require-function Add > /tmp/model-inference-report.json
           cp /tmp/model-inference-report.json model-inference-report.json
+          jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0 and .output_contract_valid == true' \
+            /tmp/model-inference-report.json >/dev/null
           cat model-inference-report.json
 
       - name: Capture Ollama diagnostics
