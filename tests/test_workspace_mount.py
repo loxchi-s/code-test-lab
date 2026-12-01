@@ -20,7 +20,7 @@ def test_workspace_is_mounted_read_only_at_fixed_destination(tmp_path: Path) -> 
     mount = argv[argv.index("--mount") + 1]
     assert mount == f"type=bind,src={tmp_path.resolve()},dst=/workspace,readonly"
     assert argv[argv.index("--network") + 1] == "none"
-    assert argv[argv.index("--read-only") + 1] if False else True
+    assert "--read-only" in argv
 
 
 @pytest.mark.parametrize("workspace", ["relative/path", "/path/with,comma"])
