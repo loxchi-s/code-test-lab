@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"time"
 
@@ -142,7 +144,9 @@ func main() {
 		Format:        *responseFormat,
 	}
 	started := time.Now()
-	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
+	result, attempts, retryCount, err := generateWithTransientRetry(ctx, func() (ollama.Response, error) {
+		return client.GenerateWithConfig(ctx, *model, budget, config)
+	})
 	wallDuration := time.Since(started)
 	out := report{
 		Status:                "complete",
@@ -157,8 +161,8 @@ func main() {
 		GeneratedTokens:       result.GeneratedTokens,
 		NumCtx:                budget.NumCtx,
 		NumPredict:            budget.NumPredict,
-		Attempts:              1,
-		RetryCount:            0,
+		Attempts:              attempts,
+		RetryCount:            retryCount,
 		StopSequences:         config.Stop,
 		WallDurationMS:        wallDuration.Milliseconds(),
 		TotalDurationMS:       nsToMS(result.TotalDuration),
@@ -178,7 +182,7 @@ func main() {
 				fail("encode incomplete inference report: %v", encodeErr)
 			}
 		}
-		fail("single inference failed (no retry): %v", err)
+		fail("inference failed after %d attempt(s): %v", attempts, err)
 	}
 	out.Output = result.Text
 	if *requireFunction != "" {
@@ -199,6 +203,40 @@ func main() {
 	if *requireFunction != "" && !out.OutputContractValid {
 		os.Exit(1)
 	}
+}
+
+
+const maxInferenceRetries = 1
+
+func generateWithTransientRetry(ctx context.Context, generate func() (ollama.Response, error)) (ollama.Response, int, int, error) {
+	var response ollama.Response
+	for attempt := 1; attempt <= maxInferenceRetries+1; attempt++ {
+		response, err := generate()
+		if err == nil {
+			return response, attempt, attempt - 1, nil
+		}
+		if attempt > maxInferenceRetries || !isTransientInferenceError(err) || ctx.Err() != nil {
+			return response, attempt, attempt - 1, err
+		}
+		timer := time.NewTimer(250 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return response, attempt, attempt - 1, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return response, maxInferenceRetries+1, maxInferenceRetries, fmt.Errorf("inference retry loop exhausted")
+}
+
+func isTransientInferenceError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var networkError net.Error
+	return errors.As(err, &networkError)
 }
 
 func validModelDigest(value string) bool {
