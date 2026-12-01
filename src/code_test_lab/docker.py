@@ -9,11 +9,13 @@ import shutil
 import subprocess  # nosec B404 - Docker is invoked with argv lists, never through a shell.
 import sys
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 _CONTAINER_NAME_PATTERN = re.compile(r"code-test-lab-[a-f0-9]{32}")
 _IMAGE_ID_PATTERN = re.compile(r"sha256:[a-f0-9]{64}")
+_WORKSPACE_CONTAINER_PATH = "/workspace"
+_WORKSPACE_CACHE_PATH = "/go-cache"
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +131,20 @@ def resolve_image_id(image: str, docker_target: DockerTarget | None = None) -> s
     return image_id
 
 
+def _resolve_workspace(workspace: Path) -> str:
+    """Resolve a real directory and reject Docker --mount option injection."""
+    try:
+        resolved = workspace.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(f"Workspace directory cannot be resolved: {exc}") from exc
+    if not resolved.is_dir():
+        raise ValueError("Workspace must be an existing directory")
+    source = str(resolved)
+    if not resolved.is_absolute() or "," in source or any(ord(char) < 32 for char in source):
+        raise ValueError("Workspace path must be absolute and contain no commas or control characters")
+    return source
+
+
 def build_docker_command(
     image: str,
     command: list[str],
@@ -136,8 +152,9 @@ def build_docker_command(
     *,
     container_name: str,
     docker_target: DockerTarget | None = None,
+    workspace: Path | None = None,
 ) -> list[str]:
-    """Build a Docker argv vector; never interpolate commands through a shell."""
+    """Build a Docker argv vector; an optional workspace is mounted read-only."""
     if not _IMAGE_ID_PATTERN.fullmatch(image):
         raise ValueError("Docker image must be an immutable sha256 image ID")
     if not command or not command[0]:
@@ -147,11 +164,20 @@ def build_docker_command(
 
     target = docker_target or DockerTarget("docker")
     tmpfs_target = str(PurePosixPath("/", "tmp"))
-    return [
+    argv = [
         target.executable, *target.global_args,
         "run", "--rm", "--name", container_name,
         "--network", "none", "--read-only",
         "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,size={execution['tmpfs_size']}",
+    ]
+    if workspace is not None:
+        source = _resolve_workspace(workspace)
+        argv.extend([
+            "--mount", f"type=bind,src={source},dst={_WORKSPACE_CONTAINER_PATH},readonly",
+            "--workdir", _WORKSPACE_CONTAINER_PATH,
+            "--tmpfs", f"{_WORKSPACE_CACHE_PATH}:rw,exec,nosuid,nodev,size=512m",
+        ])
+    argv.extend([
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
         "--cpus", str(execution["cpus"]),
@@ -175,7 +201,8 @@ def build_docker_command(
         "--entrypoint", command[0],
         image,
         *command[1:],
-    ]
+    ])
+    return argv
 
 
 def remove_container(
