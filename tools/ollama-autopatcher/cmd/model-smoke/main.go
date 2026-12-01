@@ -205,7 +205,6 @@ func main() {
 	}
 }
 
-
 const maxInferenceRetries = 1
 
 func generateWithTransientRetry(ctx context.Context, generate func() (ollama.Response, error)) (ollama.Response, int, int, error) {
