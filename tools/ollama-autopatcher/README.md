@@ -54,18 +54,18 @@ Defaults match the current Qwen2.5-Coder test profile:
 - num_thread: 4
 - hidden template reserve: 1,024 tokens
 - safety reserve: 256 tokens
-- one request, zero retries
+- one retry at most for transient network failures; validation and output-contract failures are never retried
 - 10-minute timeout
 
 Change values with explicit CLI flags. The prompt budget includes both the system instruction and user prompt in the exact tokenizer count, plus the hidden-template reserve and is capped at the lower of 90% of context or context minus output and safety reserves. Tokenizer preflight also rejects prompts above 4 KiB because the pinned BPE implementation has quadratic worst-case merge work; this fixed ceiling keeps preflight bounded even when `num_ctx` is configured unusually high. No prompt truncation or context dropping occurs.
 
 ## Evidence report
 
-The inference workflow pins the Ollama model manifest SHA-256 to `d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668`; it fails closed if the mutable model tag resolves to different bytes. The CLI accepts the verified digest through `-model-digest` or `OLLAMA_MODEL_DIGEST` and retains it in the JSON evidence report.
+The inference workflow pins the Ollama model manifest SHA-256 to `d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668`; it fails closed if the mutable model tag resolves to different bytes. Before inference, the CLI independently reads `/api/tags` from the configured loopback Ollama endpoint, requires exactly one matching model tag, validates its 64-character SHA-256 digest, and compares it with the optional expected digest supplied through `-model-digest` or `OLLAMA_MODEL_DIGEST`. The JSON report contains the API-derived digest and `model_digest_verified=true`; the caller-supplied expected digest is never reported as observed evidence.
 
-The CLI prints one JSON report containing status, model digest, tokenizer identity, estimated input tokens, Ollama-reported prompt/output tokens, context limits, attempt/retry counts, wall duration, server total/load/prompt-evaluation/generation durations, throughput, finish reason, and model output. Ollama durations are reported in nanoseconds by the API and converted to milliseconds in the report. If Ollama stops at the output limit, the CLI emits an `incomplete` report with available token/timing telemetry, omits model output, and exits nonzero; partial output is never presented as a usable candidate.
+The CLI prints one JSON report containing status, API-derived model digest and verification status, tokenizer identity, estimated input tokens, Ollama-reported prompt/output tokens, context limits, attempt/retry counts, wall duration, server total/load/prompt-evaluation/generation durations, throughput, finish reason, and model output. Ollama durations are reported in nanoseconds by the API and converted to milliseconds in the report. If Ollama stops at the output limit, the CLI emits an `incomplete` report with available token/timing telemetry, omits model output, and exits nonzero; partial output is never presented as a usable candidate.
 
-Preserve the complete JSON output for every test. The server's `prompt_eval_count` must not exceed the preflight budget. Inference is a single call; a failure is returned to the caller and never retried.
+Preserve the complete JSON output for every test. The server's `prompt_eval_count` must not exceed the preflight budget. Inference uses one initial request and permits at most one retry for transient network errors; validation and output-contract failures are not retried.
 
 ## Existing core packages
 
