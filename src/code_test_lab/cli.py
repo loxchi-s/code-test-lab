@@ -62,14 +62,17 @@ def main() -> int:
             )
         finally:
             signal.signal(signal.SIGTERM, previous_sigterm_handler)
-        if completed.returncode != 0 and container_name is not None:
-            if not remove_container(container_name, docker_target):
-                print(
-                    "Docker client failed and cleanup could not be confirmed; "
-                    "the container may still be running.",
-                    file=sys.stderr,
-                )
-                return 125
+        if (
+            completed.returncode != 0
+            and container_name is not None
+            and not remove_container(container_name, docker_target)
+        ):
+            print(
+                "Docker client failed and cleanup could not be confirmed; "
+                "the container may still be running.",
+                file=sys.stderr,
+            )
+            return 125
         return completed.returncode
     except PolicyError as exc:
         print(f"Isolation policy error: {exc}", file=sys.stderr)
