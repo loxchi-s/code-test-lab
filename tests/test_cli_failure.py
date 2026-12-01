@@ -12,13 +12,15 @@ IMAGE_ID = "sha256:" + "a" * 64
 DOCKER_TARGET = DockerTarget("/usr/bin/docker")
 
 
+@pytest.mark.parametrize("error_type", [OSError, FileNotFoundError])
 def test_main_cleans_up_after_docker_client_os_error(
+    error_type: type[OSError],
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
     cleanup_calls: list[str] = []
 
     def fail_during_docker_run(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
-        raise OSError("docker attach stream failed")
+        raise error_type("docker attach stream failed")
 
     monkeypatch.setattr("sys.argv", [
         "code-test-lab", "--policy", str(POLICY_PATH), "--image", IMAGE_ID,
