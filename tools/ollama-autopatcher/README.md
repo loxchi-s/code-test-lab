@@ -103,4 +103,4 @@ After the output-contract validator accepts the model response, CI creates a dis
 - Dependency policy: `GOTOOLCHAIN=local`, `GOPROXY=off`, `GOSUMDB=off`, and `-mod=readonly`; the smoke test uses only the Go standard library and does not download dependencies.
 - Evidence: the Go sandbox report is uploaded with the inference report. Container cleanup is automatic on normal completion; the adapter attempts bounded cleanup after timeout or interruption.
 
-The Go container executes arbitrary model-generated code under these limits, so this is a defense-in-depth boundary, not a claim that container isolation is equivalent to a dedicated VM or a hardened micro-VM.
+The current AST contract accepts only one `Add(a, b int) int` function whose body returns the sum of its two parameters; the sandbox executes that validated function and the trusted tests, not unrestricted model output. If later contracts permit more expressive code, the same container boundary remains defense-in-depth and is not equivalent to a dedicated VM or hardened micro-VM.
