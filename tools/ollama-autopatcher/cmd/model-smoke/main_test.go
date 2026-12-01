@@ -80,11 +80,11 @@ func TestGenerateWithTransientRetryDoesNotRetryCancelledContext(t *testing.T) {
 func TestVerifyModelDigest(t *testing.T) {
 	const digest = "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
 	cases := []struct {
-		name             string
-		expected         string
-		actual           string
-		wantVerified     bool
-		wantErr          bool
+		name         string
+		expected     string
+		actual       string
+		wantVerified bool
+		wantErr      bool
 	}{
 		{name: "verified expected digest", expected: digest, actual: digest, wantVerified: true},
 		{name: "case insensitive expected digest", expected: strings.ToUpper(digest), actual: digest, wantVerified: true},
