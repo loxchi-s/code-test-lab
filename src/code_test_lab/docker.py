@@ -129,7 +129,6 @@ def resolve_image_id(image: str, docker_target: DockerTarget | None = None) -> s
     return image_id
 
 
-
 def _require_local_workspace_target(target: DockerTarget) -> None:
     """Reject workspace bind mounts unless the selected daemon endpoint is local."""
     if len(target.global_args) != 2:
