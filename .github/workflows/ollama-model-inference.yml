@@ -1,0 +1,102 @@
+name: Ollama Real Inference
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/ollama-autopatcher/**"
+      - ".github/workflows/ollama-model-inference.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ollama-real-inference-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qwen-inference:
+    name: Single Qwen2.5-Coder CPU inference
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: tools/ollama-autopatcher
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go 1.27
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35 # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - name: Install Ollama
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --max-time 60 https://ollama.com/install.sh | sh
+
+      - name: Start loopback-only Ollama service
+        shell: bash
+        run: |
+          set -euo pipefail
+          OLLAMA_HOST=127.0.0.1:11434 ollama serve > /tmp/ollama-server.log 2>&1 &
+          echo "$!" > /tmp/ollama-server.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --show-error --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Ollama did not become ready within 120 seconds"
+          exit 1
+
+      - name: Pull Qwen2.5-Coder 1.5B model
+        run: timeout 15m ollama pull qwen2.5-coder:1.5b
+
+      - name: Download pinned-family tokenizer asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/model-assets
+          curl --fail --location --silent --show-error --max-time 120 \
+            --output /tmp/model-assets/tokenizer.json \
+            https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/main/tokenizer.json
+          test -s /tmp/model-assets/tokenizer.json
+
+      - name: Run exactly one inference without retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'Write a Go function named Add that returns the sum of two int values. Output only the function.' |
+            timeout 15m go run ./cmd/model-smoke \
+              -model qwen2.5-coder:1.5b \
+              -endpoint http://127.0.0.1:11434 \
+              -tokenizer-json /tmp/model-assets/tokenizer.json \
+              -timeout 15m > /tmp/model-inference-report.json
+          jq -e '.status == "complete" and .attempts == 1 and .retry_count == 0 and .generated_tokens > 0' \
+            /tmp/model-inference-report.json >/dev/null
+          cp /tmp/model-inference-report.json model-inference-report.json
+          cat model-inference-report.json
+
+      - name: Capture Ollama diagnostics
+        if: always()
+        run: |
+          if [ -f /tmp/ollama-server.log ]; then
+            cp /tmp/ollama-server.log ollama-server.log
+          fi
+
+      - name: Upload inference evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qwen25-coder-real-inference-${{ github.run_id }}
+          path: |
+            tools/ollama-autopatcher/model-inference-report.json
+            tools/ollama-autopatcher/ollama-server.log
+          if-no-files-found: warn
+          retention-days: 7
