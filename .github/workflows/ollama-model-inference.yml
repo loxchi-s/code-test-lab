@@ -52,7 +52,7 @@ jobs:
             fi
             sleep 2
           done
-          echo "::error::Ollama did not become ready within 120 seconds"
+          echo "::error::Ollama did not become ready within 120 seconds ($attempt checks)"
           exit 1
 
       - name: Pull Qwen2.5-Coder 1.5B model
