@@ -98,3 +98,43 @@ def test_workspace_symlink_is_canonicalized_before_mount(tmp_path: Path) -> None
     mount_index = argv.index("--mount")
     assert f"src={target.resolve()}," in argv[mount_index + 1]
     assert f"src={alias}," not in argv[mount_index + 1]
+
+
+def test_real_inference_workflow_executes_only_validated_output_in_go_sandbox() -> None:
+    import yaml
+
+    workflow = yaml.load(
+        (ROOT / ".github/workflows/ollama-model-inference.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    job = workflow["jobs"]["qwen-inference"]
+    steps = job["steps"]
+    inference_index = next(
+        index for index, step in enumerate(steps)
+        if step.get("name") == "Run inference with at most one transient retry"
+    )
+    sandbox_index = next(
+        index for index, step in enumerate(steps)
+        if step.get("name") == "Execute generated Go function in isolated sandbox"
+    )
+    assert sandbox_index == inference_index + 1
+    sandbox = steps[sandbox_index]
+    assert sandbox["timeout-minutes"] == "5"
+    script = sandbox["run"]
+    assert "jq -er '.output | strings | select(length > 0)'" in script
+    assert "docker pull \"$go_image\"" in script
+    assert "golang:1.27.4-bookworm@sha256:8c4f7ee39e95f12739404475e5be21f2be462ddeb4470eb0f88f5edbd330a375" in script
+    assert "--workspace \"$candidate_dir\"" in script
+    assert "--policy ../../config/test-policy.yml" in script
+    assert "GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off" in script
+    assert "go test -mod=readonly -count=1 -v ./..." in script
+    assert "TestAdd" in script
+    assert "network" not in script.lower() or "network disabled" in script.lower()
+    assert "secrets." not in script
+    assert "github.token" not in script.lower()
+
+    upload = next(
+        step for step in steps
+        if step.get("name") == "Upload inference evidence"
+    )
+    assert "tools/ollama-autopatcher/go-sandbox-report.txt" in upload["with"]["path"]
