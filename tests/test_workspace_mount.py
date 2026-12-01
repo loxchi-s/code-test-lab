@@ -105,6 +105,14 @@ def test_workspace_rejects_secret_like_entries(
         _build(candidate, trusted_root)
 
 
+def test_workspace_allows_ordinary_tokenizer_source(
+    candidate_dirs: tuple[Path, Path],
+) -> None:
+    trusted_root, candidate = candidate_dirs
+    (candidate / "tokenizer.go").write_text("package candidate\\n", encoding="utf-8")
+    assert "--mount" in _build(candidate, trusted_root)
+
+
 def test_workspace_rejects_nested_secret_like_entries(
     candidate_dirs: tuple[Path, Path],
 ) -> None:
