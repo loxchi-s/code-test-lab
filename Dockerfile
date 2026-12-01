@@ -10,6 +10,8 @@ COPY config ./config
 COPY .github/workflows/ci.yml ./.github/workflows/ci.yml
 COPY .github/workflows/workflow-security.yml ./.github/workflows/workflow-security.yml
 COPY .github/workflows/python-repository-sandbox.yml ./.github/workflows/python-repository-sandbox.yml
+COPY .github/workflows/ollama-model-inference.yml ./.github/workflows/ollama-model-inference.yml
+COPY .github/workflows/os-package-scan.yml ./.github/workflows/os-package-scan.yml
 
 RUN apk update \
     && apk upgrade --no-cache \

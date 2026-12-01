@@ -24,6 +24,11 @@ jobs:
       - name: Build validation image without secrets
         run: docker build --pull --tag code-test-lab-os-scan:${{ github.sha }} .
 
+      - name: Pull pinned Go sandbox image for vulnerability scanning
+        run: |
+          go_image='cgr.dev/chainguard/go:latest@sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d'
+          docker pull "$go_image"
+
       - name: Install trusted Syft image scanner
         run: |
           scanner_dir="$(mktemp -d "$RUNNER_TEMP/syft.XXXXXX")"
@@ -71,6 +76,42 @@ jobs:
           print(f"Verified {len(os_components)} OS package components across the image SBOM")
           PY
 
+      - name: Generate Go sandbox image SBOM without executing it
+        run: |
+          go_image='cgr.dev/chainguard/go:latest@sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d'
+          cd "$RUNNER_TEMP"
+          syft --config "$RUNNER_TEMP/syft-empty.yaml" \
+            "$go_image" \
+            -o "cyclonedx-json=$RUNNER_TEMP/go-image-sbom.json"
+
+      - name: Verify Go sandbox SBOM contains operating-system packages
+        run: |
+          python -I - "$RUNNER_TEMP/go-image-sbom.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              sbom = json.load(stream)
+
+          components = sbom.get("components")
+          if not isinstance(components, list):
+              raise SystemExit("Go sandbox SBOM has no valid components list")
+
+          os_types = {"apk", "deb", "rpm", "alpm", "portage"}
+          os_components = [
+              component
+              for component in components
+              if isinstance(component, dict)
+              and isinstance(component.get("purl"), str)
+              and component["purl"].startswith(tuple(f"pkg:{kind}/" for kind in os_types))
+          ]
+          if not os_components:
+              raise SystemExit(
+                  "No supported OS package components found in Go sandbox image SBOM"
+              )
+          print(f"Verified {len(os_components)} Go sandbox OS package components")
+          PY
+
       - name: Install trusted Grype vulnerability scanner
         run: |
           scanner_dir="$(mktemp -d "$RUNNER_TEMP/grype.XXXXXX")"
@@ -88,3 +129,10 @@ jobs:
           cd "$RUNNER_TEMP"
           grype --config "$RUNNER_TEMP/grype-empty.yaml" \
             "sbom:$RUNNER_TEMP/image-sbom.json" --fail-on high
+
+      - name: Scan Go sandbox image SBOM with Grype
+        run: |
+          printf '{}' > "$RUNNER_TEMP/grype-empty.yaml"
+          cd "$RUNNER_TEMP"
+          grype --config "$RUNNER_TEMP/grype-empty.yaml" \
+            "sbom:$RUNNER_TEMP/go-image-sbom.json" --fail-on high

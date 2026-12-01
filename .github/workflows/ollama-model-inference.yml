@@ -127,6 +127,60 @@ jobs:
           fi
           test "$inference_exit" -eq 0
 
+      - name: Execute generated Go function in isolated sandbox
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate_dir="$GITHUB_WORKSPACE/.go-candidate"
+          rm -rf "$candidate_dir"
+          mkdir -p "$candidate_dir"
+          chmod 755 "$candidate_dir"
+          trap 'rm -rf "$candidate_dir"' EXIT
+          printf 'module sandbox.local/candidate\n\ngo 1.27\n' > "$candidate_dir/go.mod"
+          printf 'package candidate\n\n' > "$candidate_dir/add.go"
+          jq -er '.output | strings | select(length > 0)' model-inference-report.json >> "$candidate_dir/add.go"
+          chmod 644 "$candidate_dir/go.mod" "$candidate_dir/add.go"
+          cat > "$candidate_dir/add_test.go" <<'EOF'
+          package candidate
+
+          import "testing"
+
+          func TestAdd(t *testing.T) {
+              cases := []struct {
+                  name string
+                  a, b int
+                  want int
+              }{
+                  {name: "positive", a: 2, b: 3, want: 5},
+                  {name: "negative", a: -7, b: 4, want: -3},
+                  {name: "zero", a: 0, b: 0, want: 0},
+                  {name: "mixed", a: 12, b: -12, want: 0},
+              }
+              for _, test := range cases {
+                  t.Run(test.name, func(t *testing.T) {
+                      if got := Add(test.a, test.b); got != test.want {
+                          t.Fatalf("Add(%d, %d) = %d, want %d", test.a, test.b, got, test.want)
+                      }
+                  })
+              }
+          }
+          EOF
+          chmod 644 "$candidate_dir/add_test.go"
+          go_image='cgr.dev/chainguard/go:latest@sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d'
+          docker pull "$go_image"
+          set +e
+          PYTHONPATH=../../src python -m code_test_lab.isolation \
+            --policy ../../config/test-policy.yml \
+            --image "$go_image" \
+            --workspace "$candidate_dir" \
+            -- /usr/bin/go test -mod=readonly -count=1 -v ./... \
+            > go-sandbox-report.txt 2>&1
+          sandbox_exit=$?
+          set -e
+          cat go-sandbox-report.txt
+          test "$sandbox_exit" -eq 0
+
       - name: Capture Ollama diagnostics
         if: always()
         run: |
@@ -142,5 +196,6 @@ jobs:
           path: |
             tools/ollama-autopatcher/model-inference-report.json
             tools/ollama-autopatcher/ollama-server.log
+            tools/ollama-autopatcher/go-sandbox-report.txt
           if-no-files-found: warn
           retention-days: 7

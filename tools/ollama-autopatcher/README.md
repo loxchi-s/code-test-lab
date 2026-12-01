@@ -90,4 +90,18 @@ Unit tests do not require Ollama or network access. The model smoke test require
 
 ## Safety boundary
 
-This is an inference and patch-validation harness, not an operating-system security boundary for executing arbitrary generated code. Model output remains untrusted and is never executed or applied by this CLI. Candidate execution requires a separately isolated container/VM with network disabled, bounded CPU/memory/PIDs, read-only inputs, and disposable storage. Unsupported checks are never reported as passed.
+This is an inference and patch-validation harness, not an operating-system security boundary. Model output remains untrusted and is never executed or applied by the CLI or on the host. The CI inference workflow executes the generated `Add` function only inside the separate Go container described below. Unsupported checks are never reported as passed.
+
+## Execute model output in the Go sandbox
+
+After the output-contract validator accepts the model response, CI creates a disposable workspace containing the generated function and trusted table-driven tests. It invokes the existing policy-driven Docker adapter:
+
+- Chainguard Go image: `cgr.dev/chainguard/go:latest`, pinned to the multi-platform image-index digest `sha256:21829afc023818562ed6eb50ece3f6f0e38f81a2a80bd6bd8c229251af6fb93d`; the current Go toolchain is 1.27.4. The public image configuration has no declared volumes, so it passes the adapter's image-volume rejection check.
+- Workspace: bind-mounted read-only at `/workspace`; the container working directory is fixed to that path.
+- Isolation: network disabled, read-only container root, non-root UID/GID 10001, all capabilities dropped, no-new-privileges, and the existing 2 GiB memory / 2 CPU / 256 PID / 20-minute policy.
+- Writable storage: `/tmp` is a bounded no-exec tmpfs. Go build cache and temporary compiler output use a separate 512 MiB disposable `/go-cache` tmpfs because `go test` must execute its compiled test binary.
+- Dependency policy: `GOTOOLCHAIN=local`, `GOPROXY=off`, `GOSUMDB=off`, and `-mod=readonly`; the smoke test uses only the Go standard library and does not download dependencies.
+- Image supply chain: CI creates an OS-package SBOM for the exact pinned Go image and runs Grype with a high-severity failure threshold; the workflow refuses to pass if the SBOM contains no recognized OS packages.
+- Evidence: the Go sandbox report is uploaded with the inference report. Container cleanup is automatic on normal completion; the adapter attempts bounded cleanup after timeout or interruption.
+
+The current AST contract accepts only one `Add(a, b int) int` function whose body returns the sum of its two parameters; the sandbox executes that validated function and the trusted tests, not unrestricted model output. If later contracts permit more expressive code, the same container boundary remains defense-in-depth and is not equivalent to a dedicated VM or hardened micro-VM.
