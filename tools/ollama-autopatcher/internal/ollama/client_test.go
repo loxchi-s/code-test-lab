@@ -59,7 +59,12 @@ func TestCloseHandlesNilClient(t *testing.T) {
 }
 
 func TestGenerateRejectsUnverifiedBudgetResult(t *testing.T) {
-	client, err := NewClient("http://127.0.0.1:11434", time.Second)
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +75,9 @@ func TestGenerateRejectsUnverifiedBudgetResult(t *testing.T) {
 	}
 	if _, err := client.Generate(context.Background(), "model:latest", forged); err == nil {
 		t.Fatal("expected manually constructed budget result to be rejected")
+	}
+	if requests.Load() != 0 {
+		t.Fatal("unverified budget reached the Ollama server")
 	}
 }
 
@@ -128,7 +136,12 @@ func TestGenerateSendsBoundedNonStreamingRequest(t *testing.T) {
 }
 
 func TestGenerateRejectsInvalidModelAndBudget(t *testing.T) {
-	client, err := NewClient("http://127.0.0.1:11434", time.Second)
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +158,9 @@ func TestGenerateRejectsInvalidModelAndBudget(t *testing.T) {
 	prompt.EstimatedInputTokens = prompt.MaxInputTokens + 1
 	if _, err := client.Generate(context.Background(), "model:latest", prompt); err == nil {
 		t.Fatal("expected over-budget prompt to be rejected")
+	}
+	if requests.Load() != 0 {
+		t.Fatal("invalid model or budget reached the Ollama server")
 	}
 }
 
@@ -234,7 +250,7 @@ func TestGenerateRejectsRedirectAndDoesNotFollowIt(t *testing.T) {
 
 func TestGenerateRejectsOversizedResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(strings.Repeat("x", maxResponseBytes+1)))
+		_, _ = json.NewEncoder(w).Encode(generateResponse{Response: strings.Repeat("x", maxResponseBytes), Done: true, PromptEvalCount: 10, EvalCount: 1})
 	}))
 	defer server.Close()
 	client, err := NewClient(server.URL, 5*time.Second)
