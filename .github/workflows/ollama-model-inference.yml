@@ -174,7 +174,7 @@ jobs:
             --policy ../../config/test-policy.yml \
             --image "$go_image" \
             --workspace "$candidate_dir" \
-            -- bash -ceu ' \
+            -- /bin/sh -ceu ' \
               export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
                 HOME=/go-cache GOCACHE=/go-cache/build GOTMPDIR=/go-cache \
                 GOPATH=/go-cache/gopath GOMODCACHE=/go-cache/gomod; \
