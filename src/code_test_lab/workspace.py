@@ -22,11 +22,15 @@ def validate_candidate_workspace(workspace: str, allowed_root: str) -> str:
     raw_workspace = Path(workspace)
     if not raw_root.is_absolute() or not raw_workspace.is_absolute():
         raise ValueError("Candidate workspace and trusted root must be absolute paths")
-    if raw_root.is_symlink() or raw_workspace.is_symlink():
-        raise ValueError("Candidate workspace paths must not be symlinks")
-
     root = Path(os.path.realpath(raw_root))
     candidate = Path(os.path.realpath(raw_workspace))
+    if (
+        raw_root != root
+        or raw_workspace != candidate
+        or raw_root.is_symlink()
+        or raw_workspace.is_symlink()
+    ):
+        raise ValueError("Candidate workspace paths must not contain symlinks")
     if not root.is_dir() or not candidate.is_dir():
         raise ValueError("Candidate workspace and trusted root must be existing directories")
     if candidate.parent != root or candidate == root:
@@ -39,37 +43,37 @@ def validate_candidate_workspace(workspace: str, allowed_root: str) -> str:
         if depth > _MAX_DEPTH:
             raise ValueError("Candidate workspace exceeds the maximum directory depth")
         try:
-            entries = list(os.scandir(directory))
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    entries_seen += 1
+                    if entries_seen > _MAX_ENTRIES:
+                        raise ValueError("Candidate workspace exceeds the maximum entry count")
+                    name = entry.name.casefold()
+                    suffix = Path(name).suffix
+                    if (
+                        name in _FORBIDDEN_NAMES
+                        or name.startswith(".env")
+                        or name.startswith("id_rsa")
+                        or name.startswith("id_ed25519")
+                        or "credential" in name
+                        or "secret" in name
+                        or "token" in name
+                        or suffix in _FORBIDDEN_SUFFIXES
+                    ):
+                        raise ValueError(f"Candidate workspace contains a prohibited entry: {entry.name}")
+                    if entry.is_symlink():
+                        raise ValueError(f"Candidate workspace contains a symlink: {entry.name}")
+                    try:
+                        metadata = entry.stat(follow_symlinks=False)
+                    except OSError as exc:
+                        raise ValueError(f"Unable to inspect candidate entry: {entry.name}") from exc
+                    if stat.S_ISDIR(metadata.st_mode):
+                        pending.append((Path(entry.path), depth + 1))
+                    elif stat.S_ISREG(metadata.st_mode):
+                        if metadata.st_nlink != 1:
+                            raise ValueError(f"Candidate workspace contains a hard-linked file: {entry.name}")
+                    else:
+                        raise ValueError(f"Candidate workspace contains a non-regular entry: {entry.name}")
         except OSError as exc:
             raise ValueError(f"Unable to inspect candidate workspace: {exc}") from exc
-        for entry in entries:
-            entries_seen += 1
-            if entries_seen > _MAX_ENTRIES:
-                raise ValueError("Candidate workspace exceeds the maximum entry count")
-            name = entry.name.casefold()
-            suffix = Path(name).suffix
-            if (
-                name in _FORBIDDEN_NAMES
-                or name.startswith(".env")
-                or name.startswith("id_rsa")
-                or name.startswith("id_ed25519")
-                or "credential" in name
-                or "secret" in name
-                or "token" in name
-                or suffix in _FORBIDDEN_SUFFIXES
-            ):
-                raise ValueError(f"Candidate workspace contains a prohibited entry: {entry.name}")
-            if entry.is_symlink():
-                raise ValueError(f"Candidate workspace contains a symlink: {entry.name}")
-            try:
-                metadata = entry.stat(follow_symlinks=False)
-            except OSError as exc:
-                raise ValueError(f"Unable to inspect candidate entry: {entry.name}") from exc
-            if stat.S_ISDIR(metadata.st_mode):
-                pending.append((Path(entry.path), depth + 1))
-            elif stat.S_ISREG(metadata.st_mode):
-                if metadata.st_nlink != 1:
-                    raise ValueError(f"Candidate workspace contains a hard-linked file: {entry.name}")
-            else:
-                raise ValueError(f"Candidate workspace contains a non-regular entry: {entry.name}")
     return str(candidate)
