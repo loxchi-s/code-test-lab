@@ -57,7 +57,7 @@ Defaults match the current Qwen2.5-Coder test profile:
 - one request, zero retries
 - 10-minute timeout
 
-Change values with explicit CLI flags. The prompt budget is the exact tokenizer count plus the hidden-template reserve and is capped at the lower of 90% of context or context minus output and safety reserves. Tokenizer preflight also rejects prompts above 4 KiB because the pinned BPE implementation has quadratic worst-case merge work; this fixed ceiling keeps preflight bounded even when `num_ctx` is configured unusually high. No prompt truncation or context dropping occurs.
+Change values with explicit CLI flags. The prompt budget includes both the system instruction and user prompt in the exact tokenizer count, plus the hidden-template reserve and is capped at the lower of 90% of context or context minus output and safety reserves. Tokenizer preflight also rejects prompts above 4 KiB because the pinned BPE implementation has quadratic worst-case merge work; this fixed ceiling keeps preflight bounded even when `num_ctx` is configured unusually high. No prompt truncation or context dropping occurs.
 
 ## Evidence report
 

@@ -14,7 +14,12 @@ import (
 )
 
 func validPrompt() promptbudget.Result {
+	return validPromptWithSystem("")
+}
+
+func validPromptWithSystem(system string) promptbudget.Result {
 	result, err := promptbudget.Build("strict prompt", promptbudget.Config{
+		System: system,
 		NumCtx: 512, NumPredict: 64, SafetyReserve: 32,
 	}, testEstimator{})
 	if err != nil {
@@ -302,15 +307,15 @@ func TestGenerateSendsSystemPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
-		Temperature: 0.1, RepeatPenalty: 1.1, System: system, Format: "json",
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPromptWithSystem(system), GenerateConfig{
+		Temperature: 0.1, RepeatPenalty: 1.1, Format: "json",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestGenerateRejectsOversizedSystemPromptBeforeRequest(t *testing.T) {
+func TestGenerateRejectsMutatedSystemPromptBeforeRequest(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		requests.Add(1)
@@ -321,11 +326,13 @@ func TestGenerateRejectsOversizedSystemPromptBeforeRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
-		Temperature: 0.1, RepeatPenalty: 1.1, System: strings.Repeat("x", maxSystemBytes+1),
+	prompt := validPromptWithSystem("small system prompt")
+	prompt.System = strings.Repeat("x", promptbudget.MaxSystemBytes+1)
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", prompt, GenerateConfig{
+		Temperature: 0.1, RepeatPenalty: 1.1,
 	})
 	if err == nil {
-		t.Fatal("expected oversized system prompt to be rejected")
+		t.Fatal("expected mutated system prompt provenance to be rejected")
 	}
 	if requests.Load() != 0 {
 		t.Fatal("invalid system prompt reached the Ollama server")

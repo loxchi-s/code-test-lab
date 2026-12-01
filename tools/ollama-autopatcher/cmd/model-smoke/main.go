@@ -95,6 +95,7 @@ func main() {
 		fail("initialize model tokenizer: %v", err)
 	}
 	budget, err := promptbudget.Build(string(prompt), promptbudget.Config{
+		System:        *systemPrompt,
 		NumCtx:        *numCtx,
 		NumPredict:    *numPredict,
 		SafetyReserve: *safetyReserve,
@@ -132,7 +133,6 @@ func main() {
 		RepeatLastN:   *repeatLastN,
 		NumThread:     *numThread,
 		Stop:          []string{*stopSequence},
-		System:        *systemPrompt,
 		Format:        *responseFormat,
 	}
 	started := time.Now()

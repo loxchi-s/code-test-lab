@@ -19,10 +19,12 @@ type fixedEstimator struct {
 
 type countingEstimator struct {
 	called bool
+	input  string
 }
 
-func (e *countingEstimator) EstimateTokens(string) (int, error) {
+func (e *countingEstimator) EstimateTokens(input string) (int, error) {
 	e.called = true
+	e.input = input
 	return 1, nil
 }
 
@@ -43,8 +45,8 @@ func TestBuildAcceptsPromptWithinNinetyPercentAndCapacity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Prompt != prompt {
-		t.Fatal("prompt content was changed")
+	if got.Prompt != prompt || got.System != "" {
+		t.Fatal("prompt content or system metadata was changed")
 	}
 	if got.MaxInputTokens != 2944 || got.EstimatedInputTokens != 2944 {
 		t.Fatalf("unexpected budget result: %+v", got)
@@ -161,5 +163,39 @@ func TestBuildRejectsEmptyAndOversizedPrompt(t *testing.T) {
 	}
 	if _, err := Build(strings.Repeat("x", maxPromptBytes+1), config, estimator); err == nil {
 		t.Fatal("expected oversized prompt rejection")
+	}
+}
+
+func TestBuildIncludesSystemPromptInTokenEstimate(t *testing.T) {
+	estimator := &countingEstimator{}
+	result, err := Build("user prompt", Config{
+		System: "system instruction", NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128,
+	}, estimator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if estimator.input != "system instruction\nuser prompt" {
+		t.Fatalf("estimator input = %q", estimator.input)
+	}
+	if result.System != "system instruction" || !result.Verified() {
+		t.Fatalf("system prompt missing from verified budget result: %+v", result)
+	}
+	result.System = "changed system"
+	if result.Verified() {
+		t.Fatal("mutating system prompt must invalidate budget provenance")
+	}
+}
+
+func TestBuildRejectsOversizedSystemPromptBeforeEstimator(t *testing.T) {
+	estimator := &countingEstimator{}
+	_, err := Build("prompt", Config{
+		System: strings.Repeat("x", MaxSystemBytes+1),
+		NumCtx: 4096, NumPredict: 1024, SafetyReserve: 128,
+	}, estimator)
+	if err == nil {
+		t.Fatal("expected oversized system prompt rejection")
+	}
+	if estimator.called {
+		t.Fatal("estimator must not run for oversized system prompt")
 	}
 }

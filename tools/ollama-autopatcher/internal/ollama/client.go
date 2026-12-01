@@ -24,7 +24,6 @@ const (
 	maxRequestBytes   = 12 << 20
 	maxResponseBytes  = 1 << 20
 	maxPromptBytes    = 2 << 20
-	maxSystemBytes    = 16 << 10
 	maxContextSize    = 1 << 20
 	maxRequestTimeout = 30 * time.Minute
 )
@@ -49,7 +48,6 @@ type GenerateConfig struct {
 	omitTopK        bool
 	NumThread       int
 	Stop            []string
-	System          string
 	Format          string
 }
 
@@ -159,7 +157,7 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 	payload := generateRequest{
 		Model:  model,
 		Prompt: prompt.Prompt,
-		System: config.System,
+		System: prompt.System,
 		Format: config.Format,
 		Stream: false,
 		Options: generateOptions{
@@ -237,9 +235,6 @@ func validateGenerateConfig(config GenerateConfig) error {
 	if config.Format != "" && config.Format != "json" {
 		return fmt.Errorf("response format must be empty or json")
 	}
-	if len(config.System) > maxSystemBytes || !utf8.ValidString(config.System) {
-		return fmt.Errorf("system prompt exceeds %d bytes or is invalid UTF-8", maxSystemBytes)
-	}
 	if len(config.Stop) > 8 {
 		return fmt.Errorf("at most 8 stop sequences are allowed")
 	}
@@ -268,7 +263,8 @@ func validateGenerateConfig(config GenerateConfig) error {
 }
 
 func validateBudget(prompt promptbudget.Result) error {
-	if prompt.Prompt == "" || len(prompt.Prompt) > maxPromptBytes || !utf8.ValidString(prompt.Prompt) {
+	if prompt.Prompt == "" || len(prompt.Prompt) > maxPromptBytes || !utf8.ValidString(prompt.Prompt) ||
+		len(prompt.System) > promptbudget.MaxSystemBytes || !utf8.ValidString(prompt.System) {
 		return fmt.Errorf("prompt is empty, oversized, or invalid UTF-8")
 	}
 	if !prompt.Verified() || prompt.Estimator == "" || prompt.EstimatedInputTokens < 1 ||

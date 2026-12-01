@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"unicode/utf8"
 	"strings"
 )
 
@@ -14,6 +15,7 @@ const (
 	maxContextSize    = 1 << 20
 	maxInputPercent   = 90
 	maxPreflightBytes = 4 << 10
+	MaxSystemBytes    = maxPreflightBytes
 )
 
 var ErrEstimatorUnavailable = errors.New("token estimator unavailable")
@@ -27,6 +29,7 @@ type TokenEstimator interface {
 
 // Config describes the target model's context and generation limits.
 type Config struct {
+	System        string
 	NumCtx        int
 	NumPredict    int
 	SafetyReserve int
@@ -36,6 +39,7 @@ type Config struct {
 type Result struct {
 	seal                 [32]byte
 	Prompt               string
+	System               string
 	EstimatedInputTokens int
 	MaxInputTokens       int
 	NumCtx               int
@@ -53,6 +57,7 @@ func (r Result) Verified() bool {
 func resultSeal(r Result) [32]byte {
 	payload, _ := json.Marshal(struct {
 		Prompt               string
+		System               string
 		EstimatedInputTokens int
 		MaxInputTokens       int
 		NumCtx               int
@@ -60,7 +65,7 @@ func resultSeal(r Result) [32]byte {
 		SafetyReserve        int
 		Estimator            string
 	}{
-		r.Prompt, r.EstimatedInputTokens, r.MaxInputTokens, r.NumCtx,
+		r.Prompt, r.System, r.EstimatedInputTokens, r.MaxInputTokens, r.NumCtx,
 		r.NumPredict, r.SafetyReserve, r.Estimator,
 	})
 	return sha256.Sum256(payload)
@@ -81,6 +86,9 @@ func isNilEstimator(estimator TokenEstimator) bool {
 func Build(prompt string, config Config, estimator TokenEstimator) (Result, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return Result{}, fmt.Errorf("prompt must not be empty")
+	}
+	if len(config.System) > MaxSystemBytes || !utf8.ValidString(config.System) {
+		return Result{}, fmt.Errorf("system prompt exceeds %d bytes or is invalid UTF-8", MaxSystemBytes)
 	}
 	if len(prompt) > maxPromptBytes {
 		return Result{}, fmt.Errorf("prompt exceeds %d bytes", maxPromptBytes)
@@ -105,7 +113,11 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 	if maxPreflight > maxPreflightBytes {
 		maxPreflight = maxPreflightBytes
 	}
-	if len(prompt) > maxPreflight {
+	preflightInput := prompt
+	if config.System != "" {
+		preflightInput = config.System + "\n" + prompt
+	}
+	if len(preflightInput) > maxPreflight {
 		return Result{}, fmt.Errorf(
 			"prompt exceeds conservative preflight byte limit of %d; refusing to tokenize",
 			maxPreflight,
@@ -118,7 +130,7 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 	if estimatorName == "" {
 		return Result{}, fmt.Errorf("token estimator must provide a name")
 	}
-	estimated, err := estimator.EstimateTokens(prompt)
+	estimated, err := estimator.EstimateTokens(preflightInput)
 	if err != nil {
 		return Result{}, fmt.Errorf("estimate prompt tokens: %w", err)
 	}
@@ -134,6 +146,7 @@ func Build(prompt string, config Config, estimator TokenEstimator) (Result, erro
 	}
 	result := Result{
 		Prompt:               prompt,
+		System:               config.System,
 		EstimatedInputTokens: estimated,
 		MaxInputTokens:       maxInput,
 		NumCtx:               config.NumCtx,
