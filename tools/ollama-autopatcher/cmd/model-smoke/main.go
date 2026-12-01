@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/loxchi-s/code-test-lab/tools/ollama-autopatcher/internal/ollama"
@@ -25,6 +26,7 @@ type report struct {
 	Error                 string   `json:"error,omitempty"`
 	Model                 string   `json:"model"`
 	ModelDigest           string   `json:"model_digest,omitempty"`
+	ModelDigestVerified   bool     `json:"model_digest_verified"`
 	Estimator             string   `json:"estimator"`
 	EstimatedInputTokens  int      `json:"estimated_input_tokens"`
 	TokenizerPromptTokens int      `json:"tokenizer_prompt_tokens"`
@@ -62,7 +64,7 @@ type tokenizerReport struct {
 func main() {
 	var (
 		model           = flag.String("model", "qwen2.5-coder:1.5b", "Ollama model tag")
-		modelDigest     = flag.String("model-digest", os.Getenv("OLLAMA_MODEL_DIGEST"), "verified SHA-256 Ollama model manifest digest")
+		modelDigest     = flag.String("model-digest", os.Getenv("OLLAMA_MODEL_DIGEST"), "expected SHA-256 Ollama model manifest digest; checked against /api/tags")
 		endpoint        = flag.String("endpoint", "http://127.0.0.1:11434", "loopback Ollama endpoint")
 		tokenizerJSON   = flag.String("tokenizer-json", "tokenizer.json", "local Hugging Face tokenizer.json")
 		tokenizerOnly   = flag.Bool("tokenizer-only", false, "validate tokenizer and budget without calling Ollama")
@@ -133,6 +135,13 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
+	actualModelDigest, err := client.ModelDigest(ctx, *model)
+	if err != nil {
+		fail("verify Ollama model digest: %v", err)
+	}
+	if *modelDigest != "" && !strings.EqualFold(actualModelDigest, *modelDigest) {
+		fail("Ollama model digest does not match the expected SHA-256 value")
+	}
 	config := ollama.GenerateConfig{
 		Temperature:   *temperature,
 		TopP:          *topP,
@@ -151,7 +160,8 @@ func main() {
 	out := report{
 		Status:                "complete",
 		Model:                 result.Model,
-		ModelDigest:           *modelDigest,
+		ModelDigest:           actualModelDigest,
+		ModelDigestVerified:   true,
 		Estimator:             budget.Estimator,
 		EstimatedInputTokens:  budget.EstimatedInputTokens,
 		TokenizerPromptTokens: budget.EstimatedInputTokens - *templateReserve,
