@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -14,6 +15,7 @@ _FORBIDDEN_NAMES = {
 _FORBIDDEN_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".tfstate", ".tfvars"}
 _MAX_ENTRIES = 50_000
 _MAX_DEPTH = 32
+_SECRET_NAME_PATTERN = re.compile(r"(^|[._-])(secret|secrets|credential|credentials|token|tokens|access[_-]?token|api[_-]?key)([._-]|$)")
 
 
 def validate_candidate_workspace(workspace: str, allowed_root: str) -> str:
@@ -55,9 +57,7 @@ def validate_candidate_workspace(workspace: str, allowed_root: str) -> str:
                         or name.startswith(".env")
                         or name.startswith("id_rsa")
                         or name.startswith("id_ed25519")
-                        or "credential" in name
-                        or "secret" in name
-                        or "token" in name
+                        or _SECRET_NAME_PATTERN.search(name) is not None
                         or suffix in _FORBIDDEN_SUFFIXES
                     ):
                         raise ValueError(f"Candidate workspace contains a prohibited entry: {entry.name}")
