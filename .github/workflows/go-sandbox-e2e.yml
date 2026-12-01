@@ -47,7 +47,7 @@ jobs:
           python -m code_test_lab.isolation \
             --policy tests/e2e/go/test-policy.yml \
             --image code-test-lab-go-e2e:ci \
-            --workspace tests/e2e/go \
+            --workspace "$GITHUB_WORKSPACE/tests/e2e/go" \
             -- go test -v ./...
 
       - name: Confirm no E2E container remains
