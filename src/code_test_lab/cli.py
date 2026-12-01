@@ -116,9 +116,6 @@ def main() -> int:
             )
             return 125
         return 130
-    except FileNotFoundError as exc:
-        print(f"Execution dependency not found: {exc}", file=sys.stderr)
-        return 127
     except OSError as exc:
         if not container_started:
             print(f"Execution dependency error: {exc}", file=sys.stderr)
