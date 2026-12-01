@@ -181,7 +181,7 @@ jobs:
           cp "$RUNNER_TEMP/go-sandbox.log" evidence/go-sandbox.log 2>/dev/null || true
           cp /tmp/ollama-server.log evidence/ollama-server.log 2>/dev/null || true
           cp "$RUNNER_TEMP/candidate.sha256" evidence/candidate.sha256 2>/dev/null || true
-          printf 'exit=%s duration_ms=%s\\n' '${{ steps.sandbox.outputs.exit_code }}' '${{ steps.sandbox.outputs.duration_ms }}' > evidence/sandbox-result.txt
+          printf 'exit=%s duration_ms=%s\n' '${{ steps.sandbox.outputs.exit_code }}' '${{ steps.sandbox.outputs.duration_ms }}' > evidence/sandbox-result.txt
 
       - name: Confirm container cleanup
         if: always()
