@@ -21,6 +21,8 @@ type report struct {
 	Model                 string   `json:"model"`
 	Estimator             string   `json:"estimator"`
 	EstimatedInputTokens  int      `json:"estimated_input_tokens"`
+	TokenizerPromptTokens int      `json:"tokenizer_prompt_tokens"`
+	TemplateReserveTokens int      `json:"template_reserve_tokens"`
 	ActualPromptTokens    int      `json:"actual_prompt_tokens"`
 	MaxInputTokens        int      `json:"max_input_tokens"`
 	GeneratedTokens       int      `json:"generated_tokens"`
@@ -137,6 +139,10 @@ func main() {
 				Model:                 result.Model,
 				Estimator:             budget.Estimator,
 				EstimatedInputTokens:  budget.EstimatedInputTokens,
+		TokenizerPromptTokens: budget.EstimatedInputTokens - *templateReserve,
+		TemplateReserveTokens: *templateReserve,
+				TokenizerPromptTokens: budget.EstimatedInputTokens - *templateReserve,
+				TemplateReserveTokens: *templateReserve,
 				ActualPromptTokens:    result.PromptTokens,
 				MaxInputTokens:        budget.MaxInputTokens,
 				GeneratedTokens:       result.GeneratedTokens,
