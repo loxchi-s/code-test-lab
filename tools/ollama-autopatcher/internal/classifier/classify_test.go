@@ -9,6 +9,9 @@ func TestClassifyKnownDiagnostics(t *testing.T) {
 		want  Kind
 	}{
 		{"timeout", "context deadline exceeded", KindTimeout},
+		{"request timeout", "request timeout while waiting for response", KindTimeout},
+		{"name error containing timeout", "NameError: name 'timeout' is not defined", KindUnknown},
+		{"timeout identifier", "unknown variable timeout_value", KindUnknown},
 		{"network", "dial tcp: connection refused", KindNetwork},
 		{"dependency", "ModuleNotFoundError: No module named 'hypothesis'", KindMissingDependency},
 		{"syntax", "SyntaxError: invalid syntax", KindSyntax},

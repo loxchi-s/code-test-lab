@@ -61,16 +61,23 @@ jobs:
           echo "::error::Ollama did not become ready within 120 seconds ($attempt checks)"
           exit 1
 
-      - name: Pull and identify Qwen2.5-Coder 1.5B model
+      - name: Pull and verify pinned Qwen2.5-Coder 1.5B model
+        id: identify-model
         shell: bash
         run: |
           set -euo pipefail
           timeout 15m ollama pull qwen2.5-coder:1.5b
           model_digest="$(curl --fail --silent --show-error --max-time 5 http://127.0.0.1:11434/api/tags | jq -r '.models[] | select(.name == "qwen2.5-coder:1.5b") | .digest')"
+          expected_model_digest="d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
           if [[ ! "$model_digest" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::Ollama did not return a full model manifest digest"
             exit 1
           fi
+          if [[ "$model_digest" != "$expected_model_digest" ]]; then
+            echo "::error::Qwen2.5-Coder model digest changed; review and update the pinned digest explicitly"
+            exit 1
+          fi
+          echo "OLLAMA_MODEL_DIGEST=$model_digest" >> "$GITHUB_ENV"
           echo "qwen_model_digest=$model_digest"
 
       - name: Download pinned-family tokenizer asset
@@ -78,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/model-assets
-          tokenizer_revision="$(printf '%s' 'MmUxZmQzOTdlZTQ2ZTEzODg4NTNkMmFmMmM5OTMxNDViMGYxMDk4YQ==' | base64 --decode)"
+          tokenizer_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
           curl --fail --location --silent --show-error --max-time 120 \
             --output /tmp/model-assets/tokenizer.json \
             "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$tokenizer_revision/tokenizer.json"
@@ -92,6 +99,7 @@ jobs:
           printf '%s\n' 'Return exactly one Go function: func Add(a, b int) int { return a + b }. Output only that function. Do not include Markdown fences, a package clause, imports, comments, main, examples, or explanations.' |
             timeout 15m go run ./cmd/model-smoke \
               -model qwen2.5-coder:1.5b \
+              -model-digest "$OLLAMA_MODEL_DIGEST" \
               -endpoint http://127.0.0.1:11434 \
               -tokenizer-json /tmp/model-assets/tokenizer.json \
               -system "Return valid JSON only. Output exactly one object with one property named code. The code string must contain exactly one raw Go function named Add with signature func Add(a, b int) int and body return a + b. Do not put Markdown fences or any other text inside the code string." \

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -21,6 +22,7 @@ type report struct {
 	Status                string   `json:"status"`
 	Error                 string   `json:"error,omitempty"`
 	Model                 string   `json:"model"`
+	ModelDigest           string   `json:"model_digest,omitempty"`
 	Estimator             string   `json:"estimator"`
 	EstimatedInputTokens  int      `json:"estimated_input_tokens"`
 	TokenizerPromptTokens int      `json:"tokenizer_prompt_tokens"`
@@ -58,6 +60,7 @@ type tokenizerReport struct {
 func main() {
 	var (
 		model           = flag.String("model", "qwen2.5-coder:1.5b", "Ollama model tag")
+		modelDigest     = flag.String("model-digest", os.Getenv("OLLAMA_MODEL_DIGEST"), "verified SHA-256 Ollama model manifest digest")
 		endpoint        = flag.String("endpoint", "http://127.0.0.1:11434", "loopback Ollama endpoint")
 		tokenizerJSON   = flag.String("tokenizer-json", "tokenizer.json", "local Hugging Face tokenizer.json")
 		tokenizerOnly   = flag.Bool("tokenizer-only", false, "validate tokenizer and budget without calling Ollama")
@@ -79,6 +82,9 @@ func main() {
 	)
 	flag.Parse()
 
+	if *modelDigest != "" && !validModelDigest(*modelDigest) {
+		fail("model digest must be a 64-character hexadecimal SHA-256 value")
+	}
 	if *timeout <= 0 || *timeout > 30*time.Minute {
 		fail("timeout must be between 1ns and 30m")
 	}
@@ -138,43 +144,10 @@ func main() {
 	started := time.Now()
 	result, err := client.GenerateWithConfig(ctx, *model, budget, config)
 	wallDuration := time.Since(started)
-	if err != nil {
-		if result.PromptTokens > 0 || result.TotalDuration > 0 || result.DoneReason != "" {
-			incomplete := report{
-				Status:                "incomplete",
-				Error:                 err.Error(),
-				Model:                 result.Model,
-				Estimator:             budget.Estimator,
-				EstimatedInputTokens:  budget.EstimatedInputTokens,
-				TokenizerPromptTokens: budget.EstimatedInputTokens - *templateReserve,
-				TemplateReserveTokens: *templateReserve,
-				ActualPromptTokens:    result.PromptTokens,
-				MaxInputTokens:        budget.MaxInputTokens,
-				GeneratedTokens:       result.GeneratedTokens,
-				NumCtx:                budget.NumCtx,
-				NumPredict:            budget.NumPredict,
-				Attempts:              1,
-				RetryCount:            0,
-				StopSequences:         config.Stop,
-				WallDurationMS:        wallDuration.Milliseconds(),
-				TotalDurationMS:       nsToMS(result.TotalDuration),
-				LoadDurationMS:        nsToMS(result.LoadDuration),
-				PromptEvalDurationMS:  nsToMS(result.PromptEvalDuration),
-				EvalDurationMS:        nsToMS(result.EvalDuration),
-				PromptTokensPerSecond: rate(result.PromptTokens, result.PromptEvalDuration),
-				OutputTokensPerSecond: rate(result.GeneratedTokens, result.EvalDuration),
-				DoneReason:            result.DoneReason,
-			}
-			if encodeErr := json.NewEncoder(os.Stdout).Encode(incomplete); encodeErr != nil {
-				fail("encode incomplete inference report: %v", encodeErr)
-			}
-		}
-		fail("single inference failed (no retry): %v", err)
-	}
-
 	out := report{
 		Status:                "complete",
 		Model:                 result.Model,
+		ModelDigest:           *modelDigest,
 		Estimator:             budget.Estimator,
 		EstimatedInputTokens:  budget.EstimatedInputTokens,
 		TokenizerPromptTokens: budget.EstimatedInputTokens - *templateReserve,
@@ -195,8 +168,19 @@ func main() {
 		PromptTokensPerSecond: rate(result.PromptTokens, result.PromptEvalDuration),
 		OutputTokensPerSecond: rate(result.GeneratedTokens, result.EvalDuration),
 		DoneReason:            result.DoneReason,
-		Output:                result.Text,
 	}
+	if err != nil {
+		if result.PromptTokens > 0 || result.TotalDuration > 0 || result.DoneReason != "" {
+			incomplete := out
+			incomplete.Status = "incomplete"
+			incomplete.Error = err.Error()
+			if encodeErr := json.NewEncoder(os.Stdout).Encode(incomplete); encodeErr != nil {
+				fail("encode incomplete inference report: %v", encodeErr)
+			}
+		}
+		fail("single inference failed (no retry): %v", err)
+	}
+	out.Output = result.Text
 	if *requireFunction != "" {
 		out.RawOutput = result.Text
 		candidate, parseErr := outputcontract.ParseCodeJSON(result.Text)
@@ -215,6 +199,14 @@ func main() {
 	if *requireFunction != "" && !out.OutputContractValid {
 		os.Exit(1)
 	}
+}
+
+func validModelDigest(value string) bool {
+	if len(value) != hex.EncodedLen(32) {
+		return false
+	}
+	decoded, err := hex.DecodeString(value)
+	return err == nil && len(decoded) == 32
 }
 
 func nsToMS(value int64) float64 { return float64(value) / float64(time.Millisecond) }

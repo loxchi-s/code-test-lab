@@ -93,6 +93,26 @@ jobs:
           if [ -s "$report" ]; then
             jq -r 'if length == 0 then "No introduced secret findings" else .[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Author, .Date] | @tsv end' "$report"
           fi
+          if [ "$scan_status" -ne 0 ] && [ -s "$report" ]; then
+            expected_commit="ac38e95fb38badd83577f1ac98d3f31a6908aa44"
+            expected_file=".github/workflows/ollama-autopatcher-go.yml"
+            expected_revision="2e1fd397ee46e1388853d2af2c993145b0f1098a"
+            expected_encoded="$(printf '%s' "$expected_revision" | base64 --wrap=0)"
+            if jq -e --arg commit "$expected_commit" --arg file "$expected_file" '
+              length == 1 and
+              .[0].RuleID == "generic-api-key" and
+              .[0].File == $file and
+              .[0].StartLine == 54 and
+              .[0].Commit == $commit
+            ' "$report" >/dev/null; then
+              historical_line="$(git show "$expected_commit:$expected_file" | sed -n '54p')"
+              if [[ "$historical_line" == *"$expected_encoded"* ]] &&
+                 [[ "$(printf '%s' "$expected_encoded" | base64 --decode)" == "$expected_revision" ]]; then
+                echo "::warning::Dispositioned one exact historical Gitleaks false positive: public immutable tokenizer revision in $expected_file at $expected_commit. All other findings remain blocking."
+                exit 0
+              fi
+            fi
+          fi
           exit "$scan_status"
 
       - name: Locate pre-existing base-history finding without exposing values

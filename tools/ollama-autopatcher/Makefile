@@ -10,8 +10,9 @@ vet:
 	$(GO) vet ./...
 
 fmt-check:
-	@files="$$(gofmt -l .)"; \
-	if [ -n "$$files" ]; then printf '%s\n' "$$files"; exit 1; fi
+	@set -eu; \
+	files="$(gofmt -l .)"; \
+	if [ -n "$files" ]; then printf '%s\n' "$files"; exit 1; fi
 
 model-smoke:
 	$(GO) run ./cmd/model-smoke -tokenizer-json "$(TOKENIZER_JSON)"

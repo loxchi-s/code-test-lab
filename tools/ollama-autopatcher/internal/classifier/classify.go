@@ -1,6 +1,9 @@
 package classifier
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 type Kind string
 
@@ -20,6 +23,8 @@ type Classification struct {
 	Rule string
 }
 
+var timeoutWord = regexp.MustCompile(`\btimeout\b`)
+
 var rules = []struct {
 	kind    Kind
 	rule    string
@@ -36,9 +41,16 @@ var rules = []struct {
 // Classify applies ordered exact-substring rules and never infers a fix.
 func Classify(message string) Classification {
 	normalized := strings.ToLower(message)
+	if strings.Contains(normalized, "nameerror:") || strings.Contains(normalized, " is not defined") {
+		return Classification{Kind: KindUnknown, Rule: "runtime_name_error"}
+	}
 	for _, rule := range rules {
 		for _, needle := range rule.needles {
-			if strings.Contains(normalized, needle) {
+			matched := strings.Contains(normalized, needle)
+			if rule.kind == KindTimeout && needle == "timeout" {
+				matched = timeoutWord.MatchString(normalized)
+			}
+			if matched {
 				return Classification{Kind: rule.kind, Rule: rule.rule}
 			}
 		}

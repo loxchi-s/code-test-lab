@@ -65,6 +65,9 @@ func ValidateFunction(output, expectedName string) error {
 	}
 	first := function.Type.Params.List[0].Names[0].Name
 	second := function.Type.Params.List[0].Names[1].Name
+	if first == "_" || second == "_" {
+		return fmt.Errorf("func %s parameters must be named", expectedName)
+	}
 	if first == second {
 		return fmt.Errorf("func %s must use distinct parameter names", expectedName)
 	}
