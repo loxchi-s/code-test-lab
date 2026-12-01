@@ -34,6 +34,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--policy", type=Path, default=Path("config/test-policy.yml"))
     parser.add_argument("--image", required=True)
+    parser.add_argument(
+        "--workspace", type=Path,
+        help="optional existing host directory mounted read-only at /workspace",
+    )
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
 
@@ -49,7 +53,7 @@ def main() -> int:
         container_name = f"code-test-lab-{uuid.uuid4().hex}"
         docker_argv = build_docker_command(
             image_id, command, execution, container_name=container_name,
-            docker_target=docker_target,
+            docker_target=docker_target, workspace=args.workspace,
         )
         container_started = True
         previous_sigterm_handler = signal.getsignal(signal.SIGTERM)
