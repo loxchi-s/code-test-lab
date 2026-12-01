@@ -200,5 +200,6 @@ jobs:
           path: |
             tools/ollama-autopatcher/model-inference-report.json
             tools/ollama-autopatcher/ollama-server.log
+            tools/ollama-autopatcher/go-sandbox-report.txt
           if-no-files-found: warn
           retention-days: 7
