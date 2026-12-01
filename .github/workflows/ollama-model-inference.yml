@@ -159,11 +159,13 @@ jobs:
         id: sandbox
         working-directory: .
         shell: bash
+        env:
+          CODE_TEST_LAB_CANDIDATE_ROOT: ${{ runner.temp }}/model-workspace
         run: |
           set -euo pipefail
           started="$(date +%s%3N)"
           set +e
-          python -m code_test_lab.isolation --policy tests/e2e/go/test-policy.yml --image code-test-lab-go-e2e:inference --workspace "$RUNNER_TEMP/model-workspace" -- go test -v ./... 2>&1 | tee "$RUNNER_TEMP/go-sandbox.log"
+          python -m code_test_lab.isolation --policy tests/e2e/go/test-policy.yml --image code-test-lab-go-e2e:inference --workspace "$RUNNER_TEMP/model-workspace/candidate" -- go test -v ./... 2>&1 | tee "$RUNNER_TEMP/go-sandbox.log"
           sandbox_exit="${PIPESTATUS[0]}"
           set -e
           ended="$(date +%s%3N)"
