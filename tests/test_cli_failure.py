@@ -1,6 +1,8 @@
 from pathlib import Path
 from subprocess import CompletedProcess
 
+import pytest
+
 from code_test_lab.cli import main
 from code_test_lab.docker import DockerTarget
 
@@ -10,7 +12,9 @@ IMAGE_ID = "sha256:" + "a" * 64
 DOCKER_TARGET = DockerTarget("/usr/bin/docker")
 
 
-def test_main_cleans_up_after_docker_client_os_error(monkeypatch, capsys) -> None:
+def test_main_cleans_up_after_docker_client_os_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
     cleanup_calls: list[str] = []
 
     def fail_during_docker_run(argv: list[str], **kwargs: object) -> CompletedProcess[str]:
