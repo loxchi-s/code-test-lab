@@ -38,7 +38,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --silent --show-error --max-time 60 https://ollama.com/install.sh | sh
+          installer=/tmp/ollama-install.sh
+          curl --fail --location --silent --show-error --max-time 60 \
+            --output "$installer" \
+            https://github.com/ollama/ollama/releases/download/v0.40.19/install.sh
+          echo "17659c2456c9e65a3b11056b76da51774911cb822f47bf44f7f3ecc0c40528a8  $installer" | sha256sum --check
+          OLLAMA_VERSION=0.40.19 sh "$installer"
+          ollama --version | grep -F "0.40.19"
 
       - name: Start loopback-only Ollama service
         shell: bash
