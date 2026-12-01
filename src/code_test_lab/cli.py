@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import subprocess  # nosec B404 - Docker is invoked with an argv list, never through a shell.
 import sys
@@ -34,7 +35,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--policy", type=Path, default=Path("config/test-policy.yml"))
     parser.add_argument("--image", required=True)
-    parser.add_argument("--workspace", type=Path, help="Mount an existing workspace read-only at /workspace")
+    parser.add_argument("--workspace", type=Path, help="Mount a prepared candidate workspace read-only at /workspace")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
 
@@ -51,6 +52,7 @@ def main() -> int:
         docker_argv = build_docker_command(
             image_id, command, execution, container_name=container_name,
             docker_target=docker_target, workspace=str(args.workspace) if args.workspace else None,
+            workspace_root=os.environ.get("CODE_TEST_LAB_CANDIDATE_ROOT"),
         )
         container_started = True
         previous_sigterm_handler = signal.getsignal(signal.SIGTERM)
