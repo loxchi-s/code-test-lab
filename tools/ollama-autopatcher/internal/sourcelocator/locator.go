@@ -14,7 +14,7 @@ const maxSourceBytes = 8 << 20
 
 var (
 	pythonLocation = regexp.MustCompile("File \"([^\"]+)\", line ([0-9]+)")
-	goLocation     = regexp.MustCompile("([^\\s\"'():]+\\.go):([0-9]+)(?::([0-9]+))?")
+	goLocation     = regexp.MustCompile("(?m)^\\s*(.+\\.go):([0-9]+)(?::([0-9]+))?:")
 )
 
 // Location identifies a source position parsed from a compiler or traceback message.
@@ -96,7 +96,7 @@ func ExtractWindow(rootPath, diagnostic string, radius int) (Window, error) {
 		return Window{}, fmt.Errorf("source path escapes workspace")
 	}
 
-	file, err := root.Open(relative)
+	file, err := openSource(root, relative)
 	if err != nil {
 		return Window{}, fmt.Errorf("open source within workspace: %w", err)
 	}

@@ -25,11 +25,11 @@ var rules = []struct {
 	rule    string
 	needles []string
 }{
+	{KindCompile, "compiler_diagnostic", []string{"undefined:", "cannot use ", "not enough arguments", "too many arguments", "cannot find symbol"}},
 	{KindTimeout, "deadline_or_timeout", []string{"context deadline exceeded", "timed out", "timeout"}},
 	{KindNetwork, "network_transport", []string{"connection refused", "no such host", "network is unreachable", "temporary failure in name resolution"}},
 	{KindMissingDependency, "dependency_not_found", []string{"no module named", "cannot find module", "module not found", "package is not in std"}},
 	{KindSyntax, "syntax_diagnostic", []string{"syntaxerror", "syntax error", "unexpected token"}},
-	{KindCompile, "compiler_diagnostic", []string{"undefined:", "cannot use ", "not enough arguments", "too many arguments", "cannot find symbol"}},
 	{KindTest, "test_assertion", []string{"assertionerror", "test failed", "tests failed", "--- fail:"}},
 }
 

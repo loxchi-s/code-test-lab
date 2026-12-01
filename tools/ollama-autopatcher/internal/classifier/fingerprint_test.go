@@ -28,3 +28,11 @@ func TestFingerprintIsSHA256Hex(t *testing.T) {
 		t.Fatalf("expected 64 hex characters, got %d", len(got))
 	}
 }
+
+func TestFingerprintPreservesIdentifierCase(t *testing.T) {
+	upper := Fingerprint("undefined: UserID")
+	mixed := Fingerprint("undefined: UserId")
+	if upper == mixed {
+		t.Fatal("identifiers differing by case must not share a fingerprint")
+	}
+}

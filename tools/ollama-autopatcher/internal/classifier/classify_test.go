@@ -35,3 +35,10 @@ func TestClassifyDoesNotReturnRepairInstructions(t *testing.T) {
 		t.Fatalf("unexpected classification: %+v", got)
 	}
 }
+
+func TestClassifyCompileErrorContainingTimeoutIdentifier(t *testing.T) {
+	got := Classify("main.go:12: undefined: timeout")
+	if got.Kind != KindCompile {
+		t.Fatalf("got %q, want %q", got.Kind, KindCompile)
+	}
+}

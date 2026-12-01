@@ -25,9 +25,12 @@ func ValidateFunction(output, expectedName string) error {
 		return fmt.Errorf("output must contain only the function, without Markdown fences or package clause")
 	}
 
-	file, err := parser.ParseFile(token.NewFileSet(), "generated.go", "package generated\n"+source, parser.AllErrors)
+	file, err := parser.ParseFile(token.NewFileSet(), "generated.go", "package generated\n"+source, parser.AllErrors|parser.ParseComments)
 	if err != nil {
 		return fmt.Errorf("parse generated function: %w", err)
+	}
+	if len(file.Comments) != 0 {
+		return fmt.Errorf("output must not contain comments")
 	}
 	if len(file.Decls) != 1 {
 		return fmt.Errorf("output must contain exactly one declaration")
@@ -62,6 +65,9 @@ func ValidateFunction(output, expectedName string) error {
 	}
 	first := function.Type.Params.List[0].Names[0].Name
 	second := function.Type.Params.List[0].Names[1].Name
+	if first == second {
+		return fmt.Errorf("func %s must use distinct parameter names", expectedName)
+	}
 	left, leftOK := sum.X.(*ast.Ident)
 	right, rightOK := sum.Y.(*ast.Ident)
 	if !leftOK || !rightOK ||
@@ -79,23 +85,34 @@ func isInt(expression ast.Expr) bool {
 
 // ParseCodeJSON extracts the sole code field from Ollama's constrained JSON response.
 func ParseCodeJSON(output string) (string, error) {
-	var envelope struct {
-		Code string `json:"code"`
-	}
 	decoder := json.NewDecoder(strings.NewReader(output))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&envelope); err != nil {
-		return "", fmt.Errorf("decode code response JSON: %w", err)
+	opening, err := decoder.Token()
+	if err != nil || opening != json.Delim('{') {
+		return "", fmt.Errorf("code response must be a JSON object")
 	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		if err == nil {
-			return "", fmt.Errorf("code response must contain exactly one JSON value")
-		}
-		return "", fmt.Errorf("decode trailing code response data: %w", err)
+	if !decoder.More() {
+		return "", fmt.Errorf("code response must contain one code field")
 	}
-	if strings.TrimSpace(envelope.Code) == "" {
+	key, err := decoder.Token()
+	if err != nil || key != "code" {
+		return "", fmt.Errorf("code response must contain only the code field")
+	}
+	var code string
+	if err := decoder.Decode(&code); err != nil {
+		return "", fmt.Errorf("decode code response field: %w", err)
+	}
+	if decoder.More() {
+		return "", fmt.Errorf("code response must contain exactly one field")
+	}
+	closing, err := decoder.Token()
+	if err != nil || closing != json.Delim('}') {
+		return "", fmt.Errorf("code response object is malformed")
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return "", fmt.Errorf("code response must contain exactly one JSON value")
+	}
+	if strings.TrimSpace(code) == "" {
 		return "", fmt.Errorf("code response must contain a non-empty code field")
 	}
-	return envelope.Code, nil
+	return code, nil
 }

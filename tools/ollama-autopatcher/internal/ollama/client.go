@@ -45,6 +45,8 @@ type GenerateConfig struct {
 	RepeatPenalty   float64
 	RepeatLastN     int
 	omitRepeatLastN bool
+	omitTopP        bool
+	omitTopK        bool
 	NumThread       int
 	Stop            []string
 	System          string
@@ -133,7 +135,7 @@ func (c *Client) Close() {
 
 // Generate preserves the core's deterministic zero-temperature behavior.
 func (c *Client) Generate(ctx context.Context, model string, prompt promptbudget.Result) (Response, error) {
-	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0, RepeatPenalty: 1.1, omitRepeatLastN: true})
+	return c.GenerateWithConfig(ctx, model, prompt, GenerateConfig{Temperature: 0, RepeatPenalty: 1.1, omitRepeatLastN: true, omitTopP: true, omitTopK: true})
 }
 
 // GenerateWithConfig sends exactly one inference request. It never retries.
@@ -164,8 +166,8 @@ func (c *Client) GenerateWithConfig(ctx context.Context, model string, prompt pr
 			NumCtx:        prompt.NumCtx,
 			NumPredict:    prompt.NumPredict,
 			Temperature:   config.Temperature,
-			TopP:          config.TopP,
-			TopK:          config.TopK,
+			TopP:          optionalFloat(config.TopP, !config.omitTopP),
+			TopK:          optionalInt(config.TopK, !config.omitTopK),
 			RepeatPenalty: config.RepeatPenalty,
 			RepeatLastN:   optionalInt(config.RepeatLastN, !config.omitRepeatLastN),
 			NumThread:     config.NumThread,
@@ -287,6 +289,13 @@ func validateBudget(prompt promptbudget.Result) error {
 	return nil
 }
 
+func optionalFloat(value float64, include bool) *float64 {
+	if !include {
+		return nil
+	}
+	return &value
+}
+
 func optionalInt(value int, include bool) *int {
 	if !include {
 		return nil
@@ -321,8 +330,8 @@ type generateOptions struct {
 	NumCtx        int      `json:"num_ctx"`
 	NumPredict    int      `json:"num_predict"`
 	Temperature   float64  `json:"temperature"`
-	TopP          float64  `json:"top_p,omitempty"`
-	TopK          int      `json:"top_k,omitempty"`
+	TopP          *float64 `json:"top_p,omitempty"`
+	TopK          *int     `json:"top_k,omitempty"`
 	RepeatPenalty float64  `json:"repeat_penalty,omitempty"`
 	RepeatLastN   *int     `json:"repeat_last_n,omitempty"`
 	NumThread     int      `json:"num_thread,omitempty"`

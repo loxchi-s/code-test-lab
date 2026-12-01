@@ -117,3 +117,36 @@ func TestExtractWindowAcceptsAbsolutePathInsideWorkspace(t *testing.T) {
 		t.Fatalf("unexpected window: %+v", got)
 	}
 }
+
+func TestParseGoLocationPreservesSpacesInPath(t *testing.T) {
+	got, err := ParseLocation("my dir/main.go:1:1: undefined: missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Path != "my dir/main.go" || got.Line != 1 || got.Column != 1 {
+		t.Fatalf("unexpected location: %+v", got)
+	}
+}
+
+func TestExtractWindowSelectsExactGoPathWithSpaces(t *testing.T) {
+	root := t.TempDir()
+	for path, content := range map[string]string{
+		filepath.Join("my dir", "main.go"): "package target\n",
+		filepath.Join("dir", "main.go"):    "package wrong\n",
+	} {
+		full := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ExtractWindow(root, "my dir/main.go:1:1: undefined: missing", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Path != filepath.Join("my dir", "main.go") || got.Text != "package target" {
+		t.Fatalf("diagnostic selected the wrong source: %+v", got)
+	}
+}

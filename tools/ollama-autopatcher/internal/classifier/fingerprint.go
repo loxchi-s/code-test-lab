@@ -17,7 +17,7 @@ var (
 // Fingerprint returns a stable SHA-256 identifier for a normalized error.
 // It deliberately preserves identifiers and error wording to avoid unsafe matches.
 func Fingerprint(message string) string {
-	normalized := strings.ToLower(strings.TrimSpace(message))
+	normalized := strings.TrimSpace(message)
 	normalized = pythonLine.ReplaceAllString(normalized, "$1#")
 	normalized = goPosition.ReplaceAllString(normalized, "$1:#")
 	normalized = address.ReplaceAllString(normalized, "0x#")

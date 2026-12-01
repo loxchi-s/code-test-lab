@@ -93,6 +93,9 @@ func TestGenerateSendsBoundedNonStreamingRequest(t *testing.T) {
 		if request.Options.NumCtx != 512 || request.Options.NumPredict != 64 || request.Options.Temperature != 0 {
 			t.Errorf("unexpected generation options: %+v", request.Options)
 		}
+		if request.Options.TopP != nil || request.Options.TopK != nil {
+			t.Errorf("legacy Generate should preserve omitted top_p/top_k defaults")
+		}
 		if request.Options.RepeatLastN != nil {
 			t.Errorf("legacy Generate should preserve omitted repeat_last_n default, got %d", *request.Options.RepeatLastN)
 		}
@@ -348,5 +351,39 @@ func TestGenerateRejectsUnsupportedResponseFormatBeforeRequest(t *testing.T) {
 	}
 	if requests.Load() != 0 {
 		t.Fatal("unsupported response format reached the Ollama server")
+	}
+}
+
+func TestGenerateWithConfigSendsExplicitZeroSamplingValues(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request generateRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode request: %v", err)
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if request.Options.TopP == nil || *request.Options.TopP != 0 {
+			t.Errorf("explicit top_p zero was not preserved: %+v", request.Options.TopP)
+		}
+		if request.Options.TopK == nil || *request.Options.TopK != 0 {
+			t.Errorf("explicit top_k zero was not preserved: %+v", request.Options.TopK)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(generateResponse{
+			Model: "model:latest", Response: "ok", Done: true, DoneReason: "stop",
+			PromptEvalCount: 10, EvalCount: 1,
+		})
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, err = client.GenerateWithConfig(context.Background(), "model:latest", validPrompt(), GenerateConfig{
+		Temperature: 0.1, TopP: 0, TopK: 0, RepeatPenalty: 1.1,
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

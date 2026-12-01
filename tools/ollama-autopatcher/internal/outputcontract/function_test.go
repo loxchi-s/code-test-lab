@@ -53,11 +53,23 @@ func TestParseCodeJSONRejectsMalformedOrAmbiguousEnvelope(t *testing.T) {
 		`{"code":""}`,
 		`{"code":"func Add(a, b int) int { return a + b }","extra":true}`,
 		`{"code":"func Add(a, b int) int { return a + b }"} trailing`,
+		`{"code":"func Add(a, b int) int { return a + b }","code":"func Add(a, b int) int { return a + b }"}`,
 		`{"other":"value"}`,
 		`not json`,
 	} {
 		if _, err := ParseCodeJSON(input); err == nil {
 			t.Errorf("expected invalid envelope to be rejected: %q", input)
+		}
+	}
+}
+
+func TestValidateFunctionRejectsCommentsAndDuplicateParameterNames(t *testing.T) {
+	for _, input := range []string{
+		"// generated function\nfunc Add(a, b int) int { return a + b }",
+		"func Add(a, a int) int { return a + a }",
+	} {
+		if err := ValidateFunction(input, "Add"); err == nil {
+			t.Errorf("expected invalid function output to be rejected: %q", input)
 		}
 	}
 }
