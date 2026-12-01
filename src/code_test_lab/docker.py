@@ -38,7 +38,7 @@ def resolve_docker_target() -> DockerTarget:
         return DockerTarget(docker_executable, ("--context", context))
 
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - fixed Docker subcommand, argv only, and shell=False.
             [docker_executable, "context", "show"],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
@@ -56,7 +56,7 @@ def resolve_docker_target() -> DockerTarget:
 def _require_pid_limit_support(target: DockerTarget) -> None:
     """Fail closed unless the daemon confirms all resource-limit capabilities."""
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - Docker executable/subcommand are fixed; argv only.
             [target.executable, *target.global_args, "info", "--format", "{{json .}}"],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
@@ -96,7 +96,7 @@ def resolve_image_id(image: str, docker_target: DockerTarget | None = None) -> s
     target = docker_target or resolve_docker_target()
     _require_pid_limit_support(target)
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - image reference is validated; argv only, shell=False.
             [target.executable, *target.global_args, "image", "inspect", "--format", "{{json .}}", image],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
@@ -203,7 +203,7 @@ def remove_container(
         )
         return False
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - generated container name is validated; argv only.
             [target.executable, *target.global_args, "rm", "--force", container_name],
             check=False, shell=False, timeout=10, capture_output=True, text=True,
         )
