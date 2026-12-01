@@ -139,7 +139,8 @@ func main() {
 	if err != nil {
 		fail("verify Ollama model digest: %v", err)
 	}
-	if err := verifyModelDigest(*modelDigest, actualModelDigest); err != nil {
+	modelDigestVerified, err := verifyModelDigest(*modelDigest, actualModelDigest)
+	if err != nil {
 		fail("verify expected Ollama model digest: %v", err)
 	}
 	config := ollama.GenerateConfig{
@@ -161,7 +162,7 @@ func main() {
 		Status:                "complete",
 		Model:                 result.Model,
 		ModelDigest:           actualModelDigest,
-		ModelDigestVerified:   true,
+		ModelDigestVerified:   modelDigestVerified,
 		Estimator:             budget.Estimator,
 		EstimatedInputTokens:  budget.EstimatedInputTokens,
 		TokenizerPromptTokens: budget.EstimatedInputTokens - *templateReserve,
@@ -246,14 +247,17 @@ func isTransientInferenceError(err error) bool {
 	return errors.As(err, &networkError)
 }
 
-func verifyModelDigest(expected, actual string) error {
+func verifyModelDigest(expected, actual string) (bool, error) {
 	if !validModelDigest(actual) {
-		return fmt.Errorf("Ollama returned an invalid SHA-256 manifest digest")
+		return false, fmt.Errorf("Ollama returned an invalid SHA-256 manifest digest")
 	}
-	if expected != "" && (!validModelDigest(expected) || !strings.EqualFold(expected, actual)) {
-		return fmt.Errorf("actual manifest digest does not match the expected SHA-256 value")
+	if expected == "" {
+		return false, nil
 	}
-	return nil
+	if !validModelDigest(expected) || !strings.EqualFold(expected, actual) {
+		return false, fmt.Errorf("actual manifest digest does not match the expected SHA-256 value")
+	}
+	return true, nil
 }
 
 func validModelDigest(value string) bool {
