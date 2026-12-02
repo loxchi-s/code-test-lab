@@ -32,7 +32,7 @@ func TestAddContract(t *testing.T) {
 }
 
 func TestCandidateWorkspaceIsReadOnly(t *testing.T) {
-	probe := "/workspace/candidate/.sandbox-write-probe"
+	probe := "/workspace/.sandbox-write-probe"
 	err := os.WriteFile(probe, []byte("must be denied"), 0o600)
 	if !errors.Is(err, syscall.EROFS) {
 		t.Fatalf("workspace write error = %v; want EROFS", err)
