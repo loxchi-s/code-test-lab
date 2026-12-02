@@ -55,12 +55,12 @@ jobs:
             --user 10001:10001 \
             --entrypoint /bin/sh \
             code-test-lab:${{ github.sha }} \
-            -ec 'ruff check --no-cache src tests
+            -ec 'ruff check --no-cache src tests models/qwen2.5-coder-1.5b/run_server.py
             lint-imports --no-cache
             python -m pytest -q -p no:cacheprovider
             python -m compileall -q src
-            mypy --cache-dir=/tmp/mypy_cache src
-            bandit -r src'
+            mypy --cache-dir=/tmp/mypy_cache src models/qwen2.5-coder-1.5b/run_server.py
+            bandit -r src models/qwen2.5-coder-1.5b/run_server.py'
 
       - name: Smoke test restricted Python repository sandbox
         if: ${{ !cancelled() && steps.build-image.outcome == 'success' && steps.docker-capabilities.outcome == 'success' }}

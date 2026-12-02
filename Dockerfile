@@ -7,6 +7,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 COPY tests ./tests
 COPY config ./config
+COPY models/qwen2.5-coder-1.5b ./models/qwen2.5-coder-1.5b
 COPY .github/workflows/ci.yml ./.github/workflows/ci.yml
 COPY .github/workflows/workflow-security.yml ./.github/workflows/workflow-security.yml
 COPY .github/workflows/python-repository-sandbox.yml ./.github/workflows/python-repository-sandbox.yml

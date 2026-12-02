@@ -1,0 +1,215 @@
+name: Qwen2.5-Coder Q8_0 Runtime Inference
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qwen25-coder-q8-runtime-inference
+  cancel-in-progress: false
+
+jobs:
+  cpu-inference:
+    name: Verify Q8_0 runtime and execute one inference
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout selected ref
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential cmake curl git libcurl4-openssl-dev
+
+      - name: Build pinned llama.cpp CPU server
+        env:
+          LLAMA_CPP_REVISION: 8f24c2288a325cbe1fee737bcd727ff071ea32c8
+        run: |
+          set -euo pipefail
+          git init llama.cpp
+          git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C llama.cpp fetch --depth 1 origin "$LLAMA_CPP_REVISION"
+          git -C llama.cpp checkout --detach FETCH_HEAD
+          test "$(git -C llama.cpp rev-parse HEAD)" = "$LLAMA_CPP_REVISION"
+          cmake -S llama.cpp -B llama.cpp/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF \
+            -DGGML_CUDA=OFF \
+            -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_TESTS=OFF
+          cmake --build llama.cpp/build --config Release --target llama-server -j 2
+          test -x llama.cpp/build/bin/llama-server
+
+      - name: Verify pinned server exposes required runtime options
+        run: |
+          set -euo pipefail
+          help="$(llama.cpp/build/bin/llama-server --help 2>&1)"
+          grep -q -- '--cache-type-k' <<< "$help"
+          grep -q -- '--cache-type-v' <<< "$help"
+          grep -q -- '--no-context-shift' <<< "$help"
+          grep -q -- '--predict' <<< "$help"
+          grep -q -- '--temp' <<< "$help"
+          grep -q -- '--top-p' <<< "$help"
+          grep -q -- '--top-k' <<< "$help"
+          grep -q -- '--repeat-penalty' <<< "$help"
+          grep -q -- '--repeat-last-n' <<< "$help"
+
+      - name: Download and verify immutable GGUF asset
+        env:
+          HF_REVISION: 1af47f78b1f9b0c242fabe43f7a365d5a67f3207
+          GGUF_NAME: Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf
+          GGUF_SHA256: f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qwen-model"
+          url="https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/$GGUF_NAME"
+          curl --fail --location --silent --show-error \
+            --retry 3 --retry-all-errors --connect-timeout 30 --max-time 1800 \
+            --output "$RUNNER_TEMP/qwen-model/$GGUF_NAME" "$url"
+          test "$(stat -c '%s' "$RUNNER_TEMP/qwen-model/$GGUF_NAME")" = "986048800"
+          printf '%s  %s\n' "$GGUF_SHA256" "$RUNNER_TEMP/qwen-model/$GGUF_NAME" | sha256sum --check
+
+      - name: Launch server from runtime profile
+        run: |
+          set -euo pipefail
+          python models/qwen2.5-coder-1.5b/run_server.py \
+            --model "$RUNNER_TEMP/qwen-model/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf" \
+            --llama-server "$GITHUB_WORKSPACE/llama.cpp/build/bin/llama-server" \
+            --host 127.0.0.1 --port 8080 \
+            > "$RUNNER_TEMP/llama-server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/llama-server.pid"
+
+      - name: Wait for server and assert Q8_0 cache initialization
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 120); do
+            if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/llama-server.pid")" 2>/dev/null; then
+              cat "$RUNNER_TEMP/llama-server.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8080/health >/dev/null
+          grep -Eiq 'K.*q8_0|q8_0.*K' "$RUNNER_TEMP/llama-server.log"
+          grep -Eiq 'V.*q8_0|q8_0.*V' "$RUNNER_TEMP/llama-server.log"
+
+      - name: Execute one real chat completion and validate response
+        run: |
+          set -euo pipefail
+          response="$RUNNER_TEMP/inference-response.json"
+          prompt='Return exactly this Go function and nothing else: func add(a, b int) int { return a + b }'
+          profile="models/qwen2.5-coder-1.5b/runtime-profile.json"
+          jq -n --arg prompt "$prompt" --slurpfile profile "$profile" '
+            {
+              model: "qwen2.5-coder-1.5b",
+              messages: [{role: "user", content: $prompt}],
+              max_tokens: 64,
+              temperature: $profile[0].runtime.temperature,
+              top_p: $profile[0].runtime.top_p,
+              top_k: $profile[0].runtime.top_k,
+              repeat_penalty: $profile[0].runtime.repeat_penalty,
+              repeat_last_n: $profile[0].runtime.repeat_last_n,
+              stop: $profile[0].runtime.stop,
+              stream: false
+            }
+          ' > "$RUNNER_TEMP/inference-request.json"
+
+          # Count the fully rendered Chat Completion prompt (including the model's
+          # chat template and special tokens), using the exact same request body.
+          curl --fail --silent --show-error --max-time 30 \
+            http://127.0.0.1:8080/v1/chat/completions/input_tokens \
+            -H 'Content-Type: application/json' \
+            --data-binary @"$RUNNER_TEMP/inference-request.json" \
+            --output "$RUNNER_TEMP/input-tokens.json"
+          token_count="$(jq -er '.input_tokens | select(type == "number" and . >= 0)' "$RUNNER_TEMP/input-tokens.json")"
+          printf '%s\n' "$token_count" > "$RUNNER_TEMP/actual-prompt-tokens.txt"
+
+          python - "$token_count" "$profile" <<'PY'
+          import runpy
+          import sys
+          from pathlib import Path
+
+          runtime = runpy.run_path("models/qwen2.5-coder-1.5b/run_server.py")
+          profile = runtime["load_profile"](Path(sys.argv[2]))
+          runtime["validate_prompt_budget"](int(sys.argv[1]), profile)
+          runtime["validate_output_budget"](64, profile)
+          PY
+
+          start_ns="$(date +%s%N)"
+          curl --fail --silent --show-error --max-time 600 \
+            http://127.0.0.1:8080/v1/chat/completions \
+            -H 'Content-Type: application/json' \
+            --output "$response" \
+            --data-binary @"$RUNNER_TEMP/inference-request.json"
+          end_ns="$(date +%s%N)"
+          awk -v start="$start_ns" -v end="$end_ns" 'BEGIN { printf "%.3f\n", (end-start)/1000000 }' \
+            > "$RUNNER_TEMP/wall-latency-ms.txt"
+
+          jq -e --argjson prompt_tokens "$token_count" '
+            (.choices | type == "array" and length == 1)
+            and (.choices[0].message.content | type == "string" and length > 0)
+            and (.usage.prompt_tokens == $prompt_tokens)
+            and (.usage.completion_tokens | type == "number" and . > 0 and . <= 64)
+            and (.error == null)
+          ' "$response" >/dev/null
+          jq -r '.choices[0].message.content' "$response" > "$RUNNER_TEMP/model-output.txt"
+
+          python - "$RUNNER_TEMP/model-output.txt" "$RUNNER_TEMP/llama-server.pid" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          output_path, pid_path = map(Path, sys.argv[1:])
+          output = re.sub(r"\s+", " ", output_path.read_text(encoding="utf-8")).strip()
+          expected = "func add(a, b int) int { return a + b }"
+          if output != expected:
+              raise SystemExit(f"Model output violated the Go function contract: {output!r}")
+
+          pid = pid_path.read_text(encoding="ascii").strip()
+          status = Path("/proc", pid, "status").read_text(encoding="ascii")
+          memory = [line for line in status.splitlines() if line.startswith(("VmRSS:", "VmHWM:"))]
+          if len(memory) != 2:
+              raise SystemExit("Could not capture llama-server RSS and peak RSS")
+          Path(sys.argv[1]).with_name("server-memory.txt").write_text(
+              "\n".join(memory) + "\n", encoding="ascii"
+          )
+          PY
+
+      - name: Stop server and retain diagnostic logs
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/llama-server.pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/llama-server.pid")" 2>/dev/null || true
+          fi
+          if [[ -f "$RUNNER_TEMP/llama-server.log" ]]; then
+            tail -n 120 "$RUNNER_TEMP/llama-server.log"
+          fi
+          if [[ -f "$RUNNER_TEMP/inference-response.json" ]]; then
+            jq '{model, usage, finish_reason: .choices[0].finish_reason}' "$RUNNER_TEMP/inference-response.json" || true
+          fi
+
+      - name: Upload Q8_0 inference evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qwen25-coder-q8-inference-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/llama-server.log
+            ${{ runner.temp }}/inference-request.json
+            ${{ runner.temp }}/inference-response.json
+            ${{ runner.temp }}/input-tokens.json
+            ${{ runner.temp }}/actual-prompt-tokens.txt
+            ${{ runner.temp }}/wall-latency-ms.txt
+            ${{ runner.temp }}/model-output.txt
+            ${{ runner.temp }}/server-memory.txt
+          if-no-files-found: warn
+          retention-days: 7
