@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "name": "qwen25-coder-1.5b-adjusted",
+  "model": {
+    "architecture": "qwen2",
+    "parameters": "1.54B",
+    "base_model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+    "quantized_by": "bartowski",
+    "source_repository": "bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF",
+    "source_revision": "1af47f78b1f9b0c242fabe43f7a365d5a67f3207",
+    "file": "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+    "format": "GGUF",
+    "quantization": "Q4_K_M",
+    "size_bytes": 986048800,
+    "sha256": "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239",
+    "upstream_license": "Apache-2.0",
+    "fine_tuned": false,
+    "weight_modifications": "none"
+  },
+  "runtime": {
+    "engine": "llama.cpp",
+    "context_tokens": 4096,
+    "max_prompt_tokens": 3328,
+    "max_output_tokens": 768,
+    "threads": 4,
+    "parallel_slots": 1,
+    "context_shift": false,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "temperature": 0.1,
+    "top_p": 0.3,
+    "top_k": 15,
+    "repeat_penalty": 1.1,
+    "repeat_last_n": 64,
+    "stop": [
+      "<|im_end|>"
+    ],
+    "max_attempts": 1,
+    "retry": false,
+    "truncate_prompt": false,
+    "drop_context": false
+  }
+}
