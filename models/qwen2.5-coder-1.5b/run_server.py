@@ -128,6 +128,13 @@ def validate_prompt_budget(prompt_token_count: int, profile: dict[str, Any]) -> 
         )
 
 
+def validate_output_budget(output_token_count: int, profile: dict[str, Any]) -> None:
+    """Reject generation requests above the profile output cap."""
+    limit = profile["runtime"]["max_output_tokens"]
+    if type(output_token_count) is not int or not 1 <= output_token_count <= limit:
+        raise ValueError(f"Output token count must be between 1 and {limit}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, default=PROFILE_PATH)
