@@ -100,6 +100,16 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::error::Git tag $RELEASE_TAG already exists; refusing to attach a release to an existing tag"
+            exit 1
+          else
+            tag_check_status=$?
+            if [[ "$tag_check_status" -ne 2 ]]; then
+              echo "::error::Unable to verify whether Git tag $RELEASE_TAG exists"
+              exit 1
+            fi
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it"
             exit 1
