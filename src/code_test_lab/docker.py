@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
+from .workspace import validate_candidate_workspace
+
 _CONTAINER_NAME_PATTERN = re.compile(r"code-test-lab-[a-f0-9]{32}")
 _IMAGE_ID_PATTERN = re.compile(r"sha256:[a-f0-9]{64}")
 
@@ -129,6 +131,46 @@ def resolve_image_id(image: str, docker_target: DockerTarget | None = None) -> s
     return image_id
 
 
+def _require_local_workspace_target(target: DockerTarget) -> None:
+    """Reject workspace bind mounts unless the selected daemon endpoint is local."""
+    if len(target.global_args) != 2:
+        raise ValueError("Workspace bind mounts require a resolved local Docker endpoint")
+
+    option, value = target.global_args
+    if option == "--host":
+        endpoint = value
+    elif option == "--context":
+        try:
+            result = subprocess.run(  # nosec B603 - fixed Docker subcommand and argv-only context name.
+                [
+                    target.executable, "context", "inspect", "--format",
+                    "{{json .Endpoints.docker.Host}}", value,
+                ],
+                check=False, shell=False, timeout=10, capture_output=True, text=True,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("Docker endpoint inspection exceeded 10 seconds") from exc
+        if result.returncode != 0:
+            detail = (result.stderr or "").strip()
+            raise ValueError(
+                f"Docker endpoint inspection failed: {detail or result.returncode}"
+            )
+        try:
+            endpoint = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Docker context returned an invalid endpoint") from exc
+        if not isinstance(endpoint, str):
+            raise ValueError("Docker context returned an invalid endpoint")
+
+    else:
+        raise ValueError("Workspace bind mounts require a resolved Docker context or host")
+
+    if not endpoint.startswith(("unix://", "npipe://")):
+        raise ValueError(
+            "Workspace bind mounts require a local Docker daemon; remote endpoints are not supported"
+        )
+
+
 def build_docker_command(
     image: str,
     command: list[str],
@@ -136,6 +178,8 @@ def build_docker_command(
     *,
     container_name: str,
     docker_target: DockerTarget | None = None,
+    workspace: str | None = None,
+    workspace_root: str | None = None,
 ) -> list[str]:
     """Build a Docker argv vector; never interpolate commands through a shell."""
     if not _IMAGE_ID_PATTERN.fullmatch(image):
@@ -147,10 +191,20 @@ def build_docker_command(
 
     target = docker_target or DockerTarget("docker")
     tmpfs_target = str(PurePosixPath("/", "tmp"))
+    workspace_mount: list[str] = []
+    if workspace is not None:
+        if workspace_root is None:
+            raise ValueError("Workspace bind mounts require a configured trusted candidate root")
+        resolved_workspace = validate_candidate_workspace(workspace, workspace_root)
+        if "," in resolved_workspace or any(ord(char) < 32 for char in resolved_workspace):
+            raise ValueError("Candidate workspace path contains Docker mount delimiters")
+        _require_local_workspace_target(target)
+        workspace_mount = ["--mount", f"type=bind,src={resolved_workspace},dst=/workspace,readonly"]
     return [
         target.executable, *target.global_args,
         "run", "--rm", "--name", container_name,
         "--network", "none", "--read-only",
+        *workspace_mount,
         "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,size={execution['tmpfs_size']}",
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
