@@ -152,6 +152,7 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
     execution = policy["execution"]
     expected_policy_flags = (
         "--network none",
+        f"--tmpfs /tmp:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
         f"--memory {execution['memory']}",
         f"--memory-swap {execution['memory']}",
         f"--cpus {execution['cpus']}",
@@ -188,7 +189,6 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
         assert option_values.get(flag) == [value]
     assert option_values.get("--tmpfs") == [
         f"/tmp:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
-        f"/go-tmp:rw,exec,nosuid,nodev,size={execution['tmpfs_size']}",
     ]
     readonly_options = [
         token for token in docker_options
@@ -209,7 +209,6 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
         if token == "--env"
     ]
     assert forwarded_env == [
-        "GOTMPDIR=/go-tmp",
         "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "FTP_PROXY=", "NO_PROXY=",
         "http_proxy=", "https_proxy=", "all_proxy=", "ftp_proxy=", "no_proxy=",
         "PYTHONPYCACHEPREFIX=/tmp/pycache", "XDG_CACHE_HOME=/tmp/cache",
@@ -251,9 +250,8 @@ def test_policy_generates_exact_restricted_docker_argv() -> None:
     ]
     assert tmpfs_values == [
         "/tmp:rw,noexec,nosuid,nodev,size=256m",
-        "/go-tmp:rw,exec,nosuid,nodev,size=256m",
     ]
-    assert "GOTMPDIR=/go-tmp" in argv
+    assert "GOTMPDIR=/go-tmp" not in argv
     entrypoint_index = argv.index("--entrypoint")
     assert argv[entrypoint_index + 1] == "python"
     assert argv[entrypoint_index + 2] == IMAGE_ID
