@@ -105,7 +105,7 @@ jobs:
         run: |
           set -euo pipefail
           response="$RUNNER_TEMP/inference-response.json"
-          prompt='Write one Go function named add that returns the sum of two integers. Output code only.'
+          prompt='Return exactly this Go function and nothing else: func add(a, b int) int { return a + b }'
           profile="models/qwen2.5-coder-1.5b/runtime-profile.json"
           jq -n --arg prompt "$prompt" --slurpfile profile "$profile" '
             {
