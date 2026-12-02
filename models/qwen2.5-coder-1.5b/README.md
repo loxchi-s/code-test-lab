@@ -37,7 +37,7 @@ The prompt must fit the configured context budget. The runtime must reject overs
 The release workflow downloads the pinned upstream GGUF, checks the exact file size and SHA-256, and publishes the model together with the profile and license.
 
 ~~~sh
-gh release download qwen25-coder-1.5b-gguf-v1.0.0 \\
+gh release download qwen25-coder-1.5b-gguf-v1.0.0 \
   --repo loxchi-s/code-test-lab
 sha256sum --check SHA256SUMS
 ~~~
@@ -49,19 +49,19 @@ The release contains the GGUF file, SHA256SUMS, runtime-profile.json, Modelfile,
 Build/install llama.cpp separately, then start the local server:
 
 ~~~sh
-llama-server \\
-  --model ./qwen2.5-coder-1.5b-instruct-q4_k_m.gguf \\
-  --host 127.0.0.1 \\
-  --port 8080 \\
-  --ctx-size 4096 \\
+llama-server \
+  --model ./qwen2.5-coder-1.5b-instruct-q4_k_m.gguf \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --ctx-size 4096 \
   --threads 4
 ~~~
 
 Send one inference request using the release profile:
 
 ~~~sh
-curl --fail --silent --show-error http://127.0.0.1:8080/v1/chat/completions \\
-  -H 'Content-Type: application/json' \\
+curl --fail --silent --show-error http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
   --data-binary @- <<'JSON'
 {
   "model": "qwen2.5-coder-1.5b",
