@@ -20,17 +20,18 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Cannot read runtime profile: {path}") from exc
 
-    if not isinstance(profile, dict) or profile.get("schema_version") != 1:
+    if not isinstance(profile, dict) or type(profile.get("schema_version")) is not int or profile["schema_version"] != 1:
         raise ValueError("Unsupported runtime profile schema")
-    if profile.get("runtime", {}).get("engine") != "llama.cpp":
-        raise ValueError("Runtime engine must be llama.cpp")
 
     model = profile.get("model")
     runtime = profile.get("runtime")
     if not isinstance(model, dict) or not isinstance(runtime, dict):
         raise ValueError("Profile must contain model and runtime objects")
-    if model.get("format") != "GGUF" or not isinstance(model.get("file"), str):
-        raise ValueError("Profile must identify a GGUF model file")
+    if runtime.get("engine") != "llama.cpp":
+        raise ValueError("Runtime engine must be llama.cpp")
+    model_file = model.get("file")
+    if model.get("format") != "GGUF" or not isinstance(model_file, str) or Path(model_file).name != model_file:
+        raise ValueError("Profile must identify a safe GGUF filename")
 
     integer_fields = ("context_tokens", "max_output_tokens", "threads", "parallel_slots")
     for field in integer_fields:
