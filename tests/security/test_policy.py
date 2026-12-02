@@ -229,7 +229,7 @@ def test_policy_generates_exact_restricted_docker_argv() -> None:
     expected_pairs = {
         "--name": TEST_CONTAINER_NAME,
         "--network": "none",
-        "--tmpfs": "/tmp:rw,noexec,nosuid,size=256m",
+        "--memory": "2g",
         "--memory": "2g",
         "--memory-swap": "2g",
         "--cpus": "2",
@@ -241,6 +241,16 @@ def test_policy_generates_exact_restricted_docker_argv() -> None:
     for flag, value in expected_pairs.items():
         assert argv.count(flag) == 1
         assert argv[argv.index(flag) + 1] == value
+    tmpfs_values = [
+        argv[index + 1]
+        for index, flag in enumerate(argv[:-1])
+        if flag == "--tmpfs"
+    ]
+    assert tmpfs_values == [
+        "/tmp:rw,noexec,nosuid,nodev,size=256m",
+        "/go-tmp:rw,exec,nosuid,nodev,size=256m",
+    ]
+    assert "GOTMPDIR=/go-tmp" in argv
     entrypoint_index = argv.index("--entrypoint")
     assert argv[entrypoint_index + 1] == "python"
     assert argv[entrypoint_index + 2] == IMAGE_ID
