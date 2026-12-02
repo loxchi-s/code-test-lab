@@ -13,6 +13,7 @@ concurrency:
 jobs:
   cpu-inference:
     name: Verify Q8_0 runtime and execute one inference
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
