@@ -50,7 +50,9 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
 
     for field in ("temperature", "top_p", "repeat_penalty"):
         value = runtime.get(field)
-        if type(value) not in (int, float) or not math.isfinite(value):
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ValueError(f"runtime.{field} must be finite and numeric")
+        if not math.isfinite(value):
             raise ValueError(f"runtime.{field} must be finite and numeric")
     if runtime["temperature"] < 0:
         raise ValueError("runtime.temperature must be non-negative")
