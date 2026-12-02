@@ -53,7 +53,6 @@ def main() -> int:
             image_id, command, execution, container_name=container_name,
             docker_target=docker_target, workspace=str(args.workspace) if args.workspace else None,
             workspace_root=os.environ.get("CODE_TEST_LAB_CANDIDATE_ROOT"),
-            workspace_root=os.environ.get("CODE_TEST_LAB_CANDIDATE_ROOT"),
         )
         container_started = True
         previous_sigterm_handler = signal.getsignal(signal.SIGTERM)
