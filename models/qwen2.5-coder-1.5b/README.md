@@ -21,6 +21,7 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 | Setting | Value |
 |---|---:|
 | Context (num_ctx) | 4096 |
+| Maximum prompt tokens | 3328 |
 | Output cap (num_predict) | 768 |
 | CPU threads | 4 |
 | Parallel slots | 1 |
@@ -38,7 +39,7 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 
 The prompt must fit the configured context budget. The runtime must reject oversized prompts rather than truncate input or silently drop context.
 
-The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, and K/V cache settings to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. Sampling settings (temperature, top-p, top-k, repeat penalty, repeat lookback, and stop sequence) are request parameters and must be supplied by the calling client. The launcher does not implement prompt tokenization or enforce the 3,328-token prompt budget; clients must enforce that budget before sending requests.
+The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, K/V cache, and sampling defaults to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. The launcher also exposes `validate_prompt_budget(token_count, profile)` and `completion_parameters(profile)` for request clients. Clients must obtain the token count from the same model tokenizer (for example, llama.cpp's `/tokenize` endpoint), call the budget validator before inference, and use the generated completion parameters. The accepted prompt boundary is 3,328 tokens; 3,329 is rejected. The runtime does not truncate or silently drop prompt content.
 
 ## Download the GitHub Release
 
