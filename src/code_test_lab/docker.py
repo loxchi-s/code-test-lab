@@ -205,7 +205,11 @@ def build_docker_command(
         "run", "--rm", "--name", container_name,
         "--network", "none", "--read-only",
         *workspace_mount,
-        "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,size={execution['tmpfs_size']}",
+        "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
+        # Go must execute its freshly compiled test binary. Keep that executable
+        # scratch area separate, memory-bounded, and outside the read-only workspace.
+        "--tmpfs", f"/go-tmp:rw,exec,nosuid,nodev,size={execution['tmpfs_size']}",
+        "--env", "GOTMPDIR=/go-tmp",
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
         "--cpus", str(execution["cpus"]),
