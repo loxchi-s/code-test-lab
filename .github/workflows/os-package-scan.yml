@@ -57,60 +57,33 @@ jobs:
             "code-test-lab-go-e2e-os-scan:${{ github.sha }}" \
             -o "cyclonedx-json=$RUNNER_TEMP/go-image-sbom.json"
 
-      - name: Verify trusted Go runner SBOM contains operating-system packages
+      - name: Verify both image SBOMs contain operating-system packages
         run: |
-          python -I - "$RUNNER_TEMP/go-image-sbom.json" <<'PY'
+          python -I - "$RUNNER_TEMP/image-sbom.json" "$RUNNER_TEMP/go-image-sbom.json" <<'PY'
           import json
           import sys
 
-          with open(sys.argv[1], encoding="utf-8") as stream:
-              sbom = json.load(stream)
-
-          components = sbom.get("components")
-          if not isinstance(components, list):
-              raise SystemExit("Go runner SBOM has no valid components list")
-
           os_types = {"apk", "deb", "rpm", "alpm", "portage"}
-          os_components = [
-              component
-              for component in components
-              if isinstance(component, dict)
-              and isinstance(component.get("purl"), str)
-              and component["purl"].startswith(tuple(f"pkg:{kind}/" for kind in os_types))
-          ]
-          if not os_components:
-              raise SystemExit(
-                  "Go runner SBOM contains no supported OS packages; refusing a false pass"
-              )
-          print(f"Verified {len(os_components)} OS packages in the trusted Go runner SBOM")
-          PY
+          supported_prefixes = tuple(f"pkg:{kind}/" for kind in os_types)
 
-      - name: Verify SBOM contains operating-system packages
-        run: |
-          python -I - "$RUNNER_TEMP/image-sbom.json" <<'PY'
-          import json
-          import sys
+          for path in sys.argv[1:]:
+              with open(path, encoding="utf-8") as stream:
+                  sbom = json.load(stream)
 
-          with open(sys.argv[1], encoding="utf-8") as stream:
-              sbom = json.load(stream)
+              components = sbom.get("components")
+              if not isinstance(components, list):
+                  raise SystemExit(f"{path}: SBOM has no valid components list")
 
-          components = sbom.get("components")
-          if not isinstance(components, list):
-              raise SystemExit("SBOM has no valid components list")
-
-          os_types = {"apk", "deb", "rpm", "alpm", "portage"}
-          os_components = [
-              component
-              for component in components
-              if isinstance(component, dict)
-              and isinstance(component.get("purl"), str)
-              and component["purl"].startswith(tuple(f"pkg:{kind}/" for kind in os_types))
-          ]
-          if not os_components:
-              raise SystemExit(
-                  "No supported OS package components found; refusing to report a false pass"
-              )
-          print(f"Verified {len(os_components)} OS package components across the image SBOM")
+              os_components = [
+                  component
+                  for component in components
+                  if isinstance(component, dict)
+                  and isinstance(component.get("purl"), str)
+                  and component["purl"].startswith(supported_prefixes)
+              ]
+              if not os_components:
+                  raise SystemExit(f"{path}: no supported OS packages; refusing a false pass")
+              print(f"{path}: verified {len(os_components)} OS package components")
           PY
 
       - name: Install trusted Grype vulnerability scanner
