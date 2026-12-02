@@ -44,12 +44,12 @@ jobs:
       - name: Run Go candidate through the adapter
         timeout-minutes: 3
         env:
-          CODE_TEST_LAB_CANDIDATE_ROOT: ${{ github.workspace }}/tests/e2e
+          CODE_TEST_LAB_CANDIDATE_ROOT: ${{ github.workspace }}/tests/e2e/go
         run: |
           python -m code_test_lab.isolation \
             --policy tests/e2e/go/test-policy.yml \
             --image code-test-lab-go-e2e:ci \
-            --workspace "$GITHUB_WORKSPACE/tests/e2e/go" \
+            --workspace "$GITHUB_WORKSPACE/tests/e2e/go/candidate" \
             -- go test -v ./...
 
       - name: Confirm no E2E container remains
