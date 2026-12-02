@@ -39,7 +39,7 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 
 The prompt must fit the configured context budget. The runtime must reject oversized prompts rather than truncate input or silently drop context.
 
-The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, K/V cache, and sampling defaults to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. The launcher also exposes `validate_prompt_budget(token_count, profile)` for request clients. Clients must obtain the token count from the same model tokenizer (for example, llama.cpp's `/tokenize` endpoint), call the budget validator before inference, and pass the profile's sampling values and stop sequence in the completion request. The accepted prompt boundary is 3,328 tokens; 3,329 is rejected. The runtime does not truncate or silently drop prompt content.
+The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, K/V cache, and sampling defaults to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. The launcher also exposes `validate_prompt_budget(token_count, profile)` for request clients. Clients must obtain the token count from the same model tokenizer (for example, llama.cpp's `/tokenize` endpoint), call `validate_prompt_budget` and `validate_output_budget` before inference, and pass the profile's sampling values and stop sequence in the completion request. The accepted prompt boundary is 3,328 tokens; 3,329 is rejected. The accepted output boundary is 768 tokens; 769 is rejected. The runtime does not truncate or silently drop prompt content. The llama-server `--predict` setting supplies the default; API clients must still call the validators and keep their request within both limits.
 
 ## Download the GitHub Release
 
@@ -65,7 +65,7 @@ python run_server.py \
   --port 8080
 ~~~
 
-The launcher passes `--cache-type-k q8_0` and `--cache-type-v q8_0` from the profile. These options quantize the K/V cache; they do not change the GGUF weight quantization from Q4_K_M. Use a llama.cpp build that exposes both options. The manual GitHub Actions workflow `Qwen2.5-Coder Q8_0 Runtime Inference` builds a pinned CPU version, verifies these options, downloads and checks the immutable GGUF, starts the server through this launcher, asserts K/V cache initialization, and performs one real inference.
+The launcher passes `--cache-type-k q8_0` and `--cache-type-v q8_0` from the profile. These options quantize the K/V cache; they do not change the GGUF weight quantization from Q4_K_M. Use a llama.cpp build that exposes both options. The manual GitHub Actions workflow `Qwen2.5-Coder Q8_0 Runtime Inference` builds a pinned CPU version, verifies these options, downloads and checks the immutable GGUF, starts the server through this launcher, asserts K/V cache initialization, tokenizes the test prompt, validates both token budgets, and performs one real inference. Because GitHub only exposes `workflow_dispatch` workflows from the default branch, this workflow becomes dispatchable after the PR is merged to `main`.
 
 Send one inference request using the sampling settings in the release profile:
 
