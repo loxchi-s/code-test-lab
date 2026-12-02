@@ -24,6 +24,13 @@ jobs:
       - name: Build validation image without secrets
         run: docker build --pull --tag code-test-lab-os-scan:${{ github.sha }} .
 
+      - name: Build trusted Go runner image without secrets
+        run: |
+          docker build --pull \
+            --file tests/e2e/go/Dockerfile \
+            --tag code-test-lab-go-e2e-os-scan:${{ github.sha }} \
+            tests/e2e/go
+
       - name: Install trusted Syft image scanner
         run: |
           scanner_dir="$(mktemp -d "$RUNNER_TEMP/syft.XXXXXX")"
@@ -35,40 +42,46 @@ jobs:
           tar -xzf "$scanner_dir/syft.tar.gz" -C "$scanner_dir" syft
           sudo install "$scanner_dir/syft" /usr/local/bin/syft
 
-      - name: Generate complete image SBOM without executing the image
+      - name: Generate SBOMs for both images without executing them
         run: |
           printf '{}' > "$RUNNER_TEMP/syft-empty.yaml"
           cd "$RUNNER_TEMP"
           syft --config "$RUNNER_TEMP/syft-empty.yaml" \
             "code-test-lab-os-scan:${{ github.sha }}" \
-            -o "cyclonedx-json=$RUNNER_TEMP/image-sbom.json"
+            -o "cyclonedx-json=$RUNNER_TEMP/python-image-sbom.json"
+          syft --config "$RUNNER_TEMP/syft-empty.yaml" \
+            "code-test-lab-go-e2e-os-scan:${{ github.sha }}" \
+            -o "cyclonedx-json=$RUNNER_TEMP/go-image-sbom.json"
 
-      - name: Verify SBOM contains operating-system packages
+      - name: Verify both SBOMs contain operating-system packages
         run: |
-          python -I - "$RUNNER_TEMP/image-sbom.json" <<'PY'
+          python -I - "$RUNNER_TEMP/python-image-sbom.json" "$RUNNER_TEMP/go-image-sbom.json" <<'PY'
           import json
           import sys
 
-          with open(sys.argv[1], encoding="utf-8") as stream:
-              sbom = json.load(stream)
-
-          components = sbom.get("components")
-          if not isinstance(components, list):
-              raise SystemExit("SBOM has no valid components list")
-
           os_types = {"apk", "deb", "rpm", "alpm", "portage"}
-          os_components = [
-              component
-              for component in components
-              if isinstance(component, dict)
-              and isinstance(component.get("purl"), str)
-              and component["purl"].startswith(tuple(f"pkg:{kind}/" for kind in os_types))
-          ]
-          if not os_components:
-              raise SystemExit(
-                  "No supported OS package components found; refusing to report a false pass"
-              )
-          print(f"Verified {len(os_components)} OS package components across the image SBOM")
+          for path in sys.argv[1:]:
+              with open(path, encoding="utf-8") as stream:
+                  sbom = json.load(stream)
+
+              components = sbom.get("components")
+              if not isinstance(components, list):
+                  raise SystemExit(f"{path}: SBOM has no valid components list")
+
+              os_components = [
+                  component
+                  for component in components
+                  if isinstance(component, dict)
+                  and isinstance(component.get("purl"), str)
+                  and component["purl"].startswith(
+                      tuple(f"pkg:{kind}/" for kind in os_types)
+                  )
+              ]
+              if not os_components:
+                  raise SystemExit(
+                      f"{path}: no supported OS package components; refusing a false pass"
+                  )
+              print(f"{path}: verified {len(os_components)} OS package components")
           PY
 
       - name: Install trusted Grype vulnerability scanner
@@ -82,9 +95,11 @@ jobs:
           tar -xzf "$scanner_dir/grype.tar.gz" -C "$scanner_dir" grype
           sudo install "$scanner_dir/grype" /usr/local/bin/grype
 
-      - name: Scan complete image SBOM with Grype
+      - name: Scan both complete image SBOMs with Grype
         run: |
           printf '{}' > "$RUNNER_TEMP/grype-empty.yaml"
           cd "$RUNNER_TEMP"
           grype --config "$RUNNER_TEMP/grype-empty.yaml" \
-            "sbom:$RUNNER_TEMP/image-sbom.json" --fail-on high
+            "sbom:$RUNNER_TEMP/python-image-sbom.json" --fail-on high
+          grype --config "$RUNNER_TEMP/grype-empty.yaml" \
+            "sbom:$RUNNER_TEMP/go-image-sbom.json" --fail-on high
