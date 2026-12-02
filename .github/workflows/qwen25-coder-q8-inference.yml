@@ -150,7 +150,7 @@ jobs:
             --output "$response" \
             --data-binary @"$RUNNER_TEMP/inference-request.json"
           end_ns="$(date +%s%N)"
-          awk -v start="$start_ns" -v end="$end_ns" 'BEGIN { printf "%.3f\\n", (end-start)/1000000 }' \
+          awk -v start="$start_ns" -v end="$end_ns" 'BEGIN { printf "%.3f\n", (end-start)/1000000 }' \
             > "$RUNNER_TEMP/wall-latency-ms.txt"
 
           jq -e --argjson prompt_tokens "$token_count" '
@@ -168,7 +168,7 @@ jobs:
           from pathlib import Path
 
           output_path, pid_path = map(Path, sys.argv[1:])
-          output = re.sub(r"\\s+", " ", output_path.read_text(encoding="utf-8")).strip()
+          output = re.sub(r"\s+", " ", output_path.read_text(encoding="utf-8")).strip()
           expected = "func add(a, b int) int { return a + b }"
           if output != expected:
               raise SystemExit(f"Model output violated the Go function contract: {output!r}")
@@ -179,7 +179,7 @@ jobs:
           if len(memory) != 2:
               raise SystemExit("Could not capture llama-server RSS and peak RSS")
           Path(sys.argv[1]).with_name("server-memory.txt").write_text(
-              "\\n".join(memory) + "\\n", encoding="ascii"
+              "\n".join(memory) + "\n", encoding="ascii"
           )
           PY
 
