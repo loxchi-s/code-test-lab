@@ -24,6 +24,8 @@
     "threads": 4,
     "parallel_slots": 1,
     "context_shift": false,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
     "temperature": 0.1,
     "top_p": 0.3,
     "top_k": 15,
