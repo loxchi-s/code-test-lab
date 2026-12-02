@@ -23,6 +23,8 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 | Context (num_ctx) | 4096 |
 | Output cap (num_predict) | 768 |
 | CPU threads | 4 |
+| Parallel slots | 1 |
+| Context shifting | Disabled |
 | Temperature | 0.1 |
 | Top-p | 0.3 |
 | Top-k | 15 |
@@ -56,7 +58,9 @@ llama-server \
   --host 127.0.0.1 \
   --port 8080 \
   --ctx-size 4096 \
-  --threads 4
+  --threads 4 \
+  --parallel 1 \
+  --no-context-shift
 ~~~
 
 Send one inference request using the release profile:
