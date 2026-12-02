@@ -61,6 +61,19 @@ def test_workspace_mount_requires_configured_trusted_root(
         )
 
 
+def test_go_build_uses_separate_bounded_executable_tmpfs() -> None:
+    argv = build_docker_command(
+        IMAGE_ID, ["go", "test", "./..."], POLICY,
+        container_name=CONTAINER_NAME, docker_target=DockerTarget("/usr/bin/docker"),
+    )
+    tmpfs_mounts = [
+        argv[index + 1] for index, value in enumerate(argv[:-1]) if value == "--tmpfs"
+    ]
+    assert f"/tmp:rw,noexec,nosuid,nodev,size={POLICY['tmpfs_size']}" in tmpfs_mounts
+    assert f"/go-tmp:rw,exec,nosuid,nodev,size={POLICY['tmpfs_size']}" in tmpfs_mounts
+    assert "GOTMPDIR=/go-tmp" in argv
+
+
 @pytest.mark.parametrize("workspace", ["relative/path", "/path/with,comma"])
 def test_workspace_rejects_paths_outside_trusted_root(
     workspace: str, tmp_path: Path,
