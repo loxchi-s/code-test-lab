@@ -4,15 +4,17 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 
 ## Provenance
 
-- Upstream repository: [Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF)
-- Immutable upstream revision: f86cb2c1fa58255f8052cc32aeede1b7482d4361
-- File: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+- Base model: [Qwen/Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct)
+- Quantized GGUF repository: [bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF)
+- Immutable GGUF revision: 1af47f78b1f9b0c242fabe43f7a365d5a67f3207
+- File: Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf
 - Quantization: Q4_K_M
-- Size: 1,117,320,768 bytes
-- SHA-256: cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046
-- License: Apache-2.0 (upstream license is included in the release)
+- Size: 986,048,800 bytes (about 941 MiB)
+- SHA-256: f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239
+- Quantized by: bartowski
+- License: Apache-2.0 (base-model license is included in the release)
 
-**Important:** the GGUF weights are the original upstream Qwen weights. This repository does not fine-tune or alter the model weights. The adjustment is the inference/runtime profile below.
+**Important:** this is the existing upstream bartowski quantization of Qwen weights. This repository does not fine-tune or alter the GGUF weights. The adjustment is the inference/runtime profile below.
 
 ## Runtime profile
 
@@ -34,7 +36,7 @@ The prompt must fit the configured context budget. The runtime must reject overs
 
 ## Download the GitHub Release
 
-The release workflow downloads the pinned upstream GGUF, checks the exact file size and SHA-256, and publishes the model together with the profile and license.
+The release workflow downloads the pinned GGUF, checks the exact file size and SHA-256, and publishes the model together with the profile and license.
 
 ~~~sh
 gh release download qwen25-coder-1.5b-gguf-v1.0.0 \
@@ -42,7 +44,7 @@ gh release download qwen25-coder-1.5b-gguf-v1.0.0 \
 sha256sum --check SHA256SUMS
 ~~~
 
-The release contains the GGUF file, SHA256SUMS, runtime-profile.json, Modelfile, this README, and the upstream Apache-2.0 license.
+The release contains the GGUF file, SHA256SUMS, runtime-profile.json, Modelfile, this README, and the Qwen base-model Apache-2.0 license.
 
 ## Run with llama.cpp
 
@@ -50,7 +52,7 @@ Build/install llama.cpp separately, then start the local server:
 
 ~~~sh
 llama-server \
-  --model ./qwen2.5-coder-1.5b-instruct-q4_k_m.gguf \
+  --model ./Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf \
   --host 127.0.0.1 \
   --port 8080 \
   --ctx-size 4096 \
@@ -97,6 +99,6 @@ Ollama applies the sampling/context parameters in the Modelfile. The one-attempt
 
 ## Publish a new release
 
-After this change is merged, run **Actions → Release Qwen2.5-Coder GGUF → Run workflow** on main. The workflow accepts only tags matching qwen25-coder-1.5b-gguf-vMAJOR.MINOR.PATCH, downloads from the pinned upstream revision, verifies SHA-256 and byte size, and refuses to overwrite an existing release.
+After this change is merged, run **Actions → Release Qwen2.5-Coder GGUF → Run workflow** on main. The workflow accepts only tags matching qwen25-coder-1.5b-gguf-vMAJOR.MINOR.PATCH, downloads from the pinned bartowski revision, verifies SHA-256 and byte size, and refuses to overwrite an existing release.
 
 No model binary is committed to Git.
