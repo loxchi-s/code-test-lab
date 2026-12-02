@@ -8,6 +8,8 @@ MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / "qwen2.5-coder-1.5b
 RUNTIME_MODULE = runpy.run_path(str(MODEL_DIR / "run_server.py"))
 load_profile = RUNTIME_MODULE["load_profile"]
 build_server_command = RUNTIME_MODULE["build_server_command"]
+validate_prompt_budget = RUNTIME_MODULE["validate_prompt_budget"]
+completion_parameters = RUNTIME_MODULE["completion_parameters"]
 
 
 def test_runtime_profile_uses_q8_0_for_both_kv_caches() -> None:
@@ -41,6 +43,11 @@ def test_launcher_maps_profile_to_llama_cpp_arguments() -> None:
     assert command[command.index("--cache-type-v") + 1] == "q8_0"
     assert command[command.index("--ctx-size") + 1] == "4096"
     assert command[command.index("--predict") + 1] == "768"
+    assert command[command.index("--temp") + 1] == "0.1"
+    assert command[command.index("--top-p") + 1] == "0.3"
+    assert command[command.index("--top-k") + 1] == "15"
+    assert command[command.index("--repeat-penalty") + 1] == "1.1"
+    assert command[command.index("--repeat-last-n") + 1] == "64"
     assert "--no-context-shift" in command
 
 
@@ -90,3 +97,36 @@ def test_llama_cpp_readme_documents_profile_driven_launcher() -> None:
     assert "--cache-type-k q8_0" in readme
     assert "--cache-type-v q8_0" in readme
     assert "not configured by this Modelfile" in readme
+
+
+
+def test_prompt_budget_accepts_exact_boundary() -> None:
+    profile = load_profile()
+
+    validate_prompt_budget(3328, profile)
+
+
+def test_prompt_budget_rejects_one_token_over_boundary() -> None:
+    profile = load_profile()
+
+    with pytest.raises(ValueError, match="profile limit is 3328"):
+        validate_prompt_budget(3329, profile)
+
+
+def test_completion_parameters_come_from_runtime_profile() -> None:
+    parameters = completion_parameters(load_profile(), max_tokens=64)
+
+    assert parameters == {
+        "max_tokens": 64,
+        "temperature": 0.1,
+        "top_p": 0.3,
+        "top_k": 15,
+        "repeat_penalty": 1.1,
+        "repeat_last_n": 64,
+        "stop": ["<|im_end|>"],
+    }
+
+
+def test_completion_parameters_cannot_exceed_profile_output_cap() -> None:
+    with pytest.raises(ValueError, match="profile output cap"):
+        completion_parameters(load_profile(), max_tokens=769)
