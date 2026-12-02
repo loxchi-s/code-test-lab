@@ -163,7 +163,7 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
-    os.execvp(command[0], command)
+    os.execvp(command[0], command)  # nosec B606 - argv-only process replacement; no shell.
 
 
 if __name__ == "__main__":
