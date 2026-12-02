@@ -32,10 +32,10 @@ jobs:
         id: release
         shell: bash
         env:
-          RELEASE_TAG: \${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^qwen25-coder-1\\.5b-gguf-v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^qwen25-coder-1\.5b-gguf-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Release tag must match qwen25-coder-1.5b-gguf-vMAJOR.MINOR.PATCH"
             exit 1
           fi
@@ -51,15 +51,15 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           url="https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/$GGUF_NAME"
-          curl --fail --location --silent --show-error \\
-            --retry 3 --retry-all-errors --connect-timeout 30 --max-time 3600 \\
+          curl --fail --location --silent --show-error \
+            --retry 3 --retry-all-errors --connect-timeout 30 --max-time 3600 \
             --output "dist/$GGUF_NAME" "$url"
           actual_size="$(stat -c '%s' "dist/$GGUF_NAME")"
           if [[ "$actual_size" != "1117320768" ]]; then
             echo "::error::Unexpected GGUF size: $actual_size bytes"
             exit 1
           fi
-          printf '%s  %s\\n' "$GGUF_SHA256" "$GGUF_NAME" > dist/SHA256SUMS
+          printf '%s  %s\n' "$GGUF_SHA256" "$GGUF_NAME" > dist/SHA256SUMS
           (cd dist && sha256sum --check SHA256SUMS)
 
       - name: Assemble release metadata
@@ -71,8 +71,8 @@ jobs:
           cp models/qwen2.5-coder-1.5b/README.md dist/README.md
           cp models/qwen2.5-coder-1.5b/runtime-profile.json dist/runtime-profile.json
           cp models/qwen2.5-coder-1.5b/Modelfile dist/Modelfile
-          curl --fail --location --silent --show-error --max-time 60 \\
-            --output dist/LICENSE \\
+          curl --fail --location --silent --show-error --max-time 60 \
+            --output dist/LICENSE \
             "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/LICENSE"
           grep -q "Apache License" dist/LICENSE
           grep -q "Copyright 2024 Alibaba Cloud" dist/LICENSE
@@ -94,23 +94,23 @@ jobs:
       - name: Create GitHub Release and upload verified assets
         shell: bash
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
-          RELEASE_TAG: \${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it"
             exit 1
           fi
-          gh release create "$RELEASE_TAG" \\
-            "dist/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf" \\
-            dist/SHA256SUMS \\
-            dist/runtime-profile.json \\
-            dist/Modelfile \\
-            dist/README.md \\
-            dist/LICENSE \\
-            --target "$GITHUB_SHA" \\
-            --title "Qwen2.5-Coder 1.5B GGUF Q4_K_M" \\
-            --notes-file dist/RELEASE-NOTES.md \\
+          gh release create "$RELEASE_TAG" \
+            "dist/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf" \
+            dist/SHA256SUMS \
+            dist/runtime-profile.json \
+            dist/Modelfile \
+            dist/README.md \
+            dist/LICENSE \
+            --target "$GITHUB_SHA" \
+            --title "Qwen2.5-Coder 1.5B GGUF Q4_K_M" \
+            --notes-file dist/RELEASE-NOTES.md \
             --latest
