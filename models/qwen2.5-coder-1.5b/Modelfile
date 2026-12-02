@@ -1,0 +1,10 @@
+FROM ./qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+
+PARAMETER temperature 0.1
+PARAMETER top_p 0.3
+PARAMETER top_k 15
+PARAMETER repeat_penalty 1.1
+PARAMETER repeat_last_n 64
+PARAMETER num_ctx 4096
+PARAMETER num_predict 768
+PARAMETER stop "<|im_end|>"
