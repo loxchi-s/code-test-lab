@@ -8,22 +8,25 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: trusted-go-sandbox-${{ github.event.pull_request.number }}
+  group: trusted-go-sandbox-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  validate:
+  trusted-test:
+    name: Trusted Go Sandbox E2E
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      should_run: ${{ steps.validate.outputs.should_run }}
-      pr_number: ${{ steps.validate.outputs.pr_number }}
-      candidate_sha: ${{ steps.validate.outputs.candidate_sha }}
     steps:
+      - name: Checkout protected PR base revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
       - name: Validate caller pull request against GitHub metadata
         id: validate
         env:
@@ -72,24 +75,11 @@ jobs:
             echo "should_run=true"
           } >> "$GITHUB_OUTPUT"
 
-  trusted-test:
-    needs: validate
-    if: ${{ needs.validate.result == 'success' && needs.validate.outputs.should_run == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout protected PR base revision
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-
       - name: Fetch candidate source as data only
+        if: ${{ steps.validate.outputs.should_run == 'true' }}
         env:
-          CANDIDATE_SHA: ${{ needs.validate.outputs.candidate_sha }}
-          PR_NUMBER: ${{ needs.validate.outputs.pr_number }}
+          CANDIDATE_SHA: ${{ steps.validate.outputs.candidate_sha }}
+          PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/trusted-candidates"
@@ -117,6 +107,7 @@ jobs:
           PY
 
       - name: Build image from protected Dockerfile and trusted tests
+        if: ${{ steps.validate.outputs.should_run == 'true' }}
         run: |
           docker build --pull \
             --file tests/trusted/go/Dockerfile \
@@ -124,6 +115,7 @@ jobs:
             tests/trusted/go
 
       - name: Execute trusted Go contract tests in restricted container
+        if: ${{ steps.validate.outputs.should_run == 'true' }}
         timeout-minutes: 5
         env:
           CANDIDATE_DIR: ${{ runner.temp }}/trusted-candidates/candidate
@@ -155,4 +147,3 @@ jobs:
         env:
           CONTAINER_NAME: trusted-go-e2e-${{ github.run_id }}-${{ github.run_attempt }}
         run: docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
-
