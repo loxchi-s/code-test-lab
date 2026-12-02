@@ -234,7 +234,6 @@ def test_policy_generates_exact_restricted_docker_argv() -> None:
         "--name": TEST_CONTAINER_NAME,
         "--network": "none",
         "--memory": "2g",
-        "--memory": "2g",
         "--memory-swap": "2g",
         "--cpus": "2",
         "--pids-limit": "256",
