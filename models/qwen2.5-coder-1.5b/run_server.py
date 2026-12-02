@@ -47,7 +47,7 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
 
     if runtime.get("context_shift") is not False:
         raise ValueError("Context shifting must remain disabled")
-    if runtime.get("max_attempts") != 1 or runtime.get("retry") is not False:
+    if type(runtime.get("max_attempts")) is not int or runtime["max_attempts"] != 1 or runtime.get("retry") is not False:
         raise ValueError("Runtime must use one attempt with automatic retry disabled")
     if runtime.get("truncate_prompt") is not False or runtime.get("drop_context") is not False:
         raise ValueError("Prompt truncation and context dropping must remain disabled")
@@ -82,7 +82,7 @@ def build_server_command(
     port: int = 8080,
 ) -> list[str]:
     runtime = profile["runtime"]
-    if not host or not 1 <= port <= 65535:
+    if not host or type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("A non-empty host and valid TCP port are required")
 
     return [
@@ -129,23 +129,6 @@ def validate_prompt_budget(prompt_token_count: int, profile: dict[str, Any]) -> 
         raise ValueError(
             f"Prompt has {prompt_token_count} tokens; profile limit is {limit}"
         )
-
-
-def completion_parameters(profile: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]:
-    """Return request-level sampling defaults from the validated profile."""
-    runtime = profile["runtime"]
-    output_limit = runtime["max_output_tokens"] if max_tokens is None else max_tokens
-    if type(output_limit) is not int or not 1 <= output_limit <= runtime["max_output_tokens"]:
-        raise ValueError("Request max_tokens must be between 1 and the profile output cap")
-    return {
-        "max_tokens": output_limit,
-        "temperature": runtime["temperature"],
-        "top_p": runtime["top_p"],
-        "top_k": runtime["top_k"],
-        "repeat_penalty": runtime["repeat_penalty"],
-        "repeat_last_n": runtime["repeat_last_n"],
-        "stop": list(runtime["stop"]),
-    }
 
 
 def main() -> None:
