@@ -120,6 +120,7 @@ jobs:
           runtime = runpy.run_path("models/qwen2.5-coder-1.5b/run_server.py")
           profile = runtime["load_profile"](Path(sys.argv[2]))
           runtime["validate_prompt_budget"](int(sys.argv[1]), profile)
+          runtime["validate_output_budget"](64, profile)
           PY
           jq -n --arg prompt "$prompt" --slurpfile profile "$profile" '
             {
