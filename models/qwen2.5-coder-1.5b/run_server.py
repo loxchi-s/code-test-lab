@@ -8,7 +8,6 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-
 PROFILE_PATH = Path(__file__).with_name("runtime-profile.json")
 
 
