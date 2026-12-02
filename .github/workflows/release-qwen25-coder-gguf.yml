@@ -1,0 +1,116 @@
+name: Release Qwen2.5-Coder GGUF
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Immutable release tag to create
+        required: true
+        type: string
+        default: qwen25-coder-1.5b-gguf-v1.0.0
+
+permissions:
+  contents: write
+
+concurrency:
+  group: qwen25-coder-gguf-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Download, verify, and publish GGUF
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout release metadata
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Validate release tag
+        id: release
+        shell: bash
+        env:
+          RELEASE_TAG: \${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^qwen25-coder-1\\.5b-gguf-v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            echo "::error::Release tag must match qwen25-coder-1.5b-gguf-vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download pinned upstream GGUF
+        shell: bash
+        env:
+          HF_REVISION: f86cb2c1fa58255f8052cc32aeede1b7482d4361
+          GGUF_NAME: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+          GGUF_SHA256: cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          url="https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/$GGUF_NAME"
+          curl --fail --location --silent --show-error \\
+            --retry 3 --retry-all-errors --connect-timeout 30 --max-time 3600 \\
+            --output "dist/$GGUF_NAME" "$url"
+          actual_size="$(stat -c '%s' "dist/$GGUF_NAME")"
+          if [[ "$actual_size" != "1117320768" ]]; then
+            echo "::error::Unexpected GGUF size: $actual_size bytes"
+            exit 1
+          fi
+          printf '%s  %s\\n' "$GGUF_SHA256" "$GGUF_NAME" > dist/SHA256SUMS
+          (cd dist && sha256sum --check SHA256SUMS)
+
+      - name: Assemble release metadata
+        shell: bash
+        env:
+          HF_REVISION: f86cb2c1fa58255f8052cc32aeede1b7482d4361
+        run: |
+          set -euo pipefail
+          cp models/qwen2.5-coder-1.5b/README.md dist/README.md
+          cp models/qwen2.5-coder-1.5b/runtime-profile.json dist/runtime-profile.json
+          cp models/qwen2.5-coder-1.5b/Modelfile dist/Modelfile
+          curl --fail --location --silent --show-error --max-time 60 \\
+            --output dist/LICENSE \\
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/LICENSE"
+          grep -q "Apache License" dist/LICENSE
+          grep -q "Copyright 2024 Alibaba Cloud" dist/LICENSE
+          cat > dist/RELEASE-NOTES.md <<'EOF'
+          ## Qwen2.5-Coder 1.5B — Q4_K_M
+
+          This release packages the upstream Qwen GGUF and this repository's inference preset.
+
+          - Base weights: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
+          - Upstream revision: f86cb2c1fa58255f8052cc32aeede1b7482d4361
+          - Quantization: Q4_K_M
+          - SHA-256: cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046
+          - Runtime profile: 4,096 context, 768 output tokens, temperature 0.1, top_p 0.3, top_k 15, repeat penalty 1.1, repeat_last_n 64
+          - Retry policy: one inference request; automatic retry disabled
+
+          **Weight provenance:** the GGUF weights are upstream Qwen weights and are not fine-tuned or modified by this repository. The adjustment in this release is the runtime inference profile. See LICENSE for the upstream Apache-2.0 terms.
+          EOF
+
+      - name: Create GitHub Release and upload verified assets
+        shell: bash
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+          RELEASE_TAG: \${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it"
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" \\
+            "dist/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf" \\
+            dist/SHA256SUMS \\
+            dist/runtime-profile.json \\
+            dist/Modelfile \\
+            dist/README.md \\
+            dist/LICENSE \\
+            --target "$GITHUB_SHA" \\
+            --title "Qwen2.5-Coder 1.5B GGUF Q4_K_M" \\
+            --notes-file dist/RELEASE-NOTES.md \\
+            --latest
