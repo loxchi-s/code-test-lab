@@ -107,21 +107,6 @@ jobs:
           response="$RUNNER_TEMP/inference-response.json"
           prompt='Write one Go function named add that returns the sum of two integers. Output code only.'
           profile="models/qwen2.5-coder-1.5b/runtime-profile.json"
-          jq -n --arg content "$prompt" '{content: $content}' \
-            | curl --fail --silent --show-error http://127.0.0.1:8080/tokenize \
-                -H 'Content-Type: application/json' --data-binary @- \
-                --output "$RUNNER_TEMP/tokenized-prompt.json"
-          token_count="$(jq -er '.tokens | length' "$RUNNER_TEMP/tokenized-prompt.json")"
-          python - "$token_count" "$profile" <<'PY'
-          import runpy
-          import sys
-          from pathlib import Path
-
-          runtime = runpy.run_path("models/qwen2.5-coder-1.5b/run_server.py")
-          profile = runtime["load_profile"](Path(sys.argv[2]))
-          runtime["validate_prompt_budget"](int(sys.argv[1]), profile)
-          runtime["validate_output_budget"](64, profile)
-          PY
           jq -n --arg prompt "$prompt" --slurpfile profile "$profile" '
             {
               model: "qwen2.5-coder-1.5b",
@@ -136,14 +121,39 @@ jobs:
               stream: false
             }
           ' > "$RUNNER_TEMP/inference-request.json"
+
+          # Count the fully rendered Chat Completion prompt (including the model's
+          # chat template and special tokens), using the exact same request body.
+          curl --fail --silent --show-error --max-time 30 \
+            http://127.0.0.1:8080/v1/chat/completions/input_tokens \
+            -H 'Content-Type: application/json' \
+            --data-binary @"$RUNNER_TEMP/inference-request.json" \
+            --output "$RUNNER_TEMP/input-tokens.json"
+          token_count="$(jq -er '.input_tokens | select(type == "number" and . >= 0)' "$RUNNER_TEMP/input-tokens.json")"
+          printf '%s\n' "$token_count" > "$RUNNER_TEMP/actual-prompt-tokens.txt"
+
+          python - "$token_count" "$profile" <<'PY'
+          import runpy
+          import sys
+          from pathlib import Path
+
+          runtime = runpy.run_path("models/qwen2.5-coder-1.5b/run_server.py")
+          profile = runtime["load_profile"](Path(sys.argv[2]))
+          runtime["validate_prompt_budget"](int(sys.argv[1]), profile)
+          runtime["validate_output_budget"](64, profile)
+          PY
+
           curl --fail --silent --show-error --max-time 600 \
             http://127.0.0.1:8080/v1/chat/completions \
             -H 'Content-Type: application/json' \
             --output "$response" \
             --data-binary @"$RUNNER_TEMP/inference-request.json"
-          jq -e '
+
+          jq -e --argjson prompt_tokens "$token_count" '
             (.choices | type == "array" and length == 1)
             and (.choices[0].message.content | type == "string" and length > 0)
+            and (.usage.prompt_tokens == $prompt_tokens)
+            and (.usage.completion_tokens | type == "number" and . > 0 and . <= 64)
             and (.error == null)
           ' "$response" >/dev/null
           jq -r '.choices[0].message.content' "$response"
@@ -160,3 +170,17 @@ jobs:
           if [[ -f "$RUNNER_TEMP/inference-response.json" ]]; then
             jq '{model, usage, finish_reason: .choices[0].finish_reason}' "$RUNNER_TEMP/inference-response.json" || true
           fi
+
+      - name: Upload Q8_0 inference evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qwen25-coder-q8-inference-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/llama-server.log
+            ${{ runner.temp }}/inference-request.json
+            ${{ runner.temp }}/inference-response.json
+            ${{ runner.temp }}/input-tokens.json
+            ${{ runner.temp }}/actual-prompt-tokens.txt
+          if-no-files-found: warn
+          retention-days: 7
