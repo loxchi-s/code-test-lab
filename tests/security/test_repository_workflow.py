@@ -192,7 +192,7 @@ def test_target_code_runs_only_in_restricted_docker_container() -> None:
         "type=bind,src=${GITHUB_WORKSPACE}/target-repository,dst=/workspace/target,readonly"
     ]
     assert options["--workdir"] == ["/workspace/target"]
-    assert options["--tmpfs"] == ["/tmp:rw,noexec,nosuid,size=256m"]
+    assert options["--tmpfs"] == ["/tmp:rw,noexec,nosuid,nodev,size=256m"]
     assert options["--memory"] == ["2g"]
     assert options["--memory-swap"] == ["2g"]
     assert options["--cpus"] == ["2"]

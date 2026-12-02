@@ -74,6 +74,7 @@ def main() -> int:
                 "the container may still be running.",
                 file=sys.stderr,
             )
+            return 125
         return completed.returncode
     except PolicyError as exc:
         print(f"Isolation policy error: {exc}", file=sys.stderr)
@@ -117,6 +118,17 @@ def main() -> int:
             )
             return 125
         return 130
-    except FileNotFoundError as exc:
-        print(f"Execution dependency not found: {exc}", file=sys.stderr)
-        return 127
+    except OSError as exc:
+        if not container_started:
+            print(f"Execution dependency error: {exc}", file=sys.stderr)
+            return 127
+        cleanup_ok = container_name is not None and remove_container(container_name, docker_target)
+        if not cleanup_ok:
+            print(
+                f"Docker execution failed ({exc}) and cleanup could not be confirmed; "
+                "the container may still be running.",
+                file=sys.stderr,
+            )
+            return 125
+        print(f"Docker execution failed: {exc}", file=sys.stderr)
+        return 125

@@ -152,7 +152,7 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
     execution = policy["execution"]
     expected_policy_flags = (
         "--network none",
-        f"--tmpfs /tmp:rw,noexec,nosuid,size={execution['tmpfs_size']}",
+        f"--tmpfs /tmp:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
         f"--memory {execution['memory']}",
         f"--memory-swap {execution['memory']}",
         f"--cpus {execution['cpus']}",
@@ -187,6 +187,9 @@ def test_ci_permissions_and_untrusted_contexts_are_restricted() -> None:
     for flag_value in expected_policy_flags:
         flag, value = flag_value.split(" ", maxsplit=1)
         assert option_values.get(flag) == [value]
+    assert option_values.get("--tmpfs") == [
+        f"/tmp:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
+    ]
     readonly_options = [
         token for token in docker_options
         if token == "--read-only" or token.startswith("--read-only=")
@@ -229,7 +232,6 @@ def test_policy_generates_exact_restricted_docker_argv() -> None:
     expected_pairs = {
         "--name": TEST_CONTAINER_NAME,
         "--network": "none",
-        "--tmpfs": "/tmp:rw,noexec,nosuid,size=256m",
         "--memory": "2g",
         "--memory-swap": "2g",
         "--cpus": "2",
@@ -241,6 +243,15 @@ def test_policy_generates_exact_restricted_docker_argv() -> None:
     for flag, value in expected_pairs.items():
         assert argv.count(flag) == 1
         assert argv[argv.index(flag) + 1] == value
+    tmpfs_values = [
+        argv[index + 1]
+        for index, flag in enumerate(argv[:-1])
+        if flag == "--tmpfs"
+    ]
+    assert tmpfs_values == [
+        "/tmp:rw,noexec,nosuid,nodev,size=256m",
+    ]
+    assert "GOTMPDIR=/go-tmp" not in argv
     entrypoint_index = argv.index("--entrypoint")
     assert argv[entrypoint_index + 1] == "python"
     assert argv[entrypoint_index + 2] == IMAGE_ID

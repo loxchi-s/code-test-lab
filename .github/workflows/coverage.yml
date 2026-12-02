@@ -29,7 +29,7 @@ jobs:
           docker run --rm \
             --network none \
             --read-only \
-            --tmpfs /tmp:rw,noexec,nosuid,size=512m \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=512m \
             --memory 2g --memory-swap 2g --cpus 2 --pids-limit 256 \
             --env PYTHONPYCACHEPREFIX=/tmp/pycache --env XDG_CACHE_HOME=/tmp/cache \
             --env COVERAGE_FILE=/tmp/.coverage \

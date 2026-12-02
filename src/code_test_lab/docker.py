@@ -192,6 +192,14 @@ def build_docker_command(
     target = docker_target or DockerTarget("docker")
     tmpfs_target = str(PurePosixPath("/", "tmp"))
     workspace_mount: list[str] = []
+    go_build_tmpfs: list[str] = []
+    if PurePosixPath(command[0]).name == "go" and len(command) > 1 and command[1] in {
+        "test", "build", "run", "install",
+    }:
+        go_build_tmpfs = [
+            "--tmpfs", f"/go-tmp:rw,exec,nosuid,nodev,size={execution['tmpfs_size']}",
+            "--env", "GOTMPDIR=/go-tmp",
+        ]
     if workspace is not None:
         if workspace_root is None:
             raise ValueError("Workspace bind mounts require a configured trusted candidate root")
@@ -205,7 +213,8 @@ def build_docker_command(
         "run", "--rm", "--name", container_name,
         "--network", "none", "--read-only",
         *workspace_mount,
-        "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,size={execution['tmpfs_size']}",
+        "--tmpfs", f"{tmpfs_target}:rw,noexec,nosuid,nodev,size={execution['tmpfs_size']}",
+        *go_build_tmpfs,
         "--memory", str(execution["memory"]),
         "--memory-swap", str(execution["memory"]),
         "--cpus", str(execution["cpus"]),
