@@ -20,6 +20,7 @@
   "runtime": {
     "engine": "llama.cpp",
     "context_tokens": 4096,
+    "max_prompt_tokens": 3328,
     "max_output_tokens": 768,
     "threads": 4,
     "parallel_slots": 1,
