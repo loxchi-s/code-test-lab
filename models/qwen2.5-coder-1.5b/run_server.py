@@ -1,7 +1,4 @@
-#!/usr/bin/env python3
 """Launch llama-server using the adjacent, validated runtime profile."""
-
-from __future__ import annotations
 
 import argparse
 import json
@@ -27,7 +24,7 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
     model = profile.get("model")
     runtime = profile.get("runtime")
     if not isinstance(model, dict) or not isinstance(runtime, dict):
-        raise ValueError("Profile must contain model and runtime objects")
+        raise TypeError("Profile must contain model and runtime objects")
     if runtime.get("engine") != "llama.cpp":
         raise ValueError("Runtime engine must be llama.cpp")
     model_file = model.get("file")
