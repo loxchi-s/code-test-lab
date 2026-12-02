@@ -33,10 +33,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
           RUN_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
           set -euo pipefail
+
+          if [[ "$RUN_WORKFLOW_NAME" != "CI" ]]; then
+            echo "Unexpected source workflow; refusing candidate execution"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           if [[ "$RUN_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
             echo "External fork PRs are not eligible for this trusted runner"
@@ -53,12 +60,14 @@ jobs:
           fi
 
           pr_number="$(jq -r '.[0].number // empty' <<< "$pull_requests")"
-          pr_head_sha="$(jq -r '.[0].head.sha // empty' <<< "$pull_requests")"
-          pr_head_repo="$(jq -r '.[0].head.repo.full_name // empty' <<< "$pull_requests")"
-          pr_base="$(jq -r '.[0].base.ref // empty' <<< "$pull_requests")"
-          pr_state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number" --jq '.state')"
+          pr_details="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number")"
+          pr_head_sha="$(jq -r '.head.sha // empty' <<< "$pr_details")"
+          pr_head_repo="$(jq -r '.head.repo.full_name // empty' <<< "$pr_details")"
+          pr_head_ref="$(jq -r '.head.ref // empty' <<< "$pr_details")"
+          pr_base="$(jq -r '.base.ref // empty' <<< "$pr_details")"
+          pr_state="$(jq -r '.state // empty' <<< "$pr_details")"
 
-          if [[ -z "$pr_number" || "$pr_head_repo" != "$GITHUB_REPOSITORY" || "$pr_base" != "main" || "$pr_state" != "open" || "$pr_head_sha" != "$RUN_SHA" ]]; then
+          if [[ -z "$pr_number" || "$pr_head_repo" != "$GITHUB_REPOSITORY" || "$pr_base" != "main" || "$pr_state" != "open" || "$pr_head_ref" != "$RUN_BRANCH" || -z "$pr_head_sha" ]]; then
             echo "PR metadata does not match the completed CI run; refusing candidate execution"
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -115,11 +124,12 @@ jobs:
             echo "::error::Candidate module contains a symbolic link"
             exit 2
           fi
-          PYTHONPATH="$GITHUB_WORKSPACE/src" python -I - "$root" "$root/candidate" <<'PY'
+          python -I - "$GITHUB_WORKSPACE/src" "$root" "$root/candidate" <<'PY'
           import sys
+          sys.path.insert(0, sys.argv[1])
           from code_test_lab.workspace import validate_candidate_workspace
 
-          validate_candidate_workspace(sys.argv[2], sys.argv[1])
+          validate_candidate_workspace(sys.argv[3], sys.argv[2])
           PY
           echo "Candidate staged at $root/candidate"
 
