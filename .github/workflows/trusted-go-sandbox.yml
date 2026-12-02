@@ -167,7 +167,7 @@ jobs:
             --env GOTOOLCHAIN=local \
             --env HOME=/go-tmp \
             trusted-go-harness:"$GITHUB_SHA" \
-            go test -count=1 -v ./...
+            test -count=1 -v ./...
 
       - name: Remove trusted test container
         if: always()
