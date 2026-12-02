@@ -65,6 +65,9 @@ def test_profile_rejects_non_q8_0_kv_cache(tmp_path: Path, field: str) -> None:
         ("max_attempts", True),
         ("context_tokens", True),
         ("max_output_tokens", 4096),
+        ("temperature", True),
+        ("top_p", True),
+        ("repeat_penalty", True),
     ],
 )
 def test_profile_rejects_unsafe_runtime_settings(
