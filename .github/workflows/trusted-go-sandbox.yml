@@ -101,13 +101,19 @@ jobs:
       - name: Fetch candidate source as data only
         env:
           CANDIDATE_SHA: ${{ needs.validate.outputs.candidate_sha }}
+          PR_NUMBER: ${{ needs.validate.outputs.pr_number }}
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/trusted-candidates"
           source="$RUNNER_TEMP/candidate-source"
           mkdir -p "$root/candidate" "$source"
-          git fetch --no-tags --depth=1 origin "$CANDIDATE_SHA"
-          git archive "$CANDIDATE_SHA" tests/e2e/go/candidate | tar -x -C "$source"
+          git fetch --no-tags --depth=1 origin "refs/pull/$PR_NUMBER/head"
+          fetched_sha="$(git rev-parse FETCH_HEAD)"
+          if [[ "$fetched_sha" != "$CANDIDATE_SHA" ]]; then
+            echo "::error::PR head changed during candidate staging; refusing stale source"
+            exit 2
+          fi
+          git archive "$fetched_sha" tests/e2e/go/candidate | tar -x -C "$source"
           test -f "$source/tests/e2e/go/candidate/go.mod"
           cp -a "$source/tests/e2e/go/candidate/." "$root/candidate/"
           du -sm "$root/candidate"
