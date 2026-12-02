@@ -39,7 +39,7 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 
 The prompt must fit the configured context budget. The runtime must reject oversized prompts rather than truncate input or silently drop context.
 
-The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, K/V cache, and sampling defaults to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. The launcher also exposes `validate_prompt_budget(token_count, profile)` and `completion_parameters(profile)` for request clients. Clients must obtain the token count from the same model tokenizer (for example, llama.cpp's `/tokenize` endpoint), call the budget validator before inference, and use the generated completion parameters. The accepted prompt boundary is 3,328 tokens; 3,329 is rejected. The runtime does not truncate or silently drop prompt content.
+The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, K/V cache, and sampling defaults to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. The launcher also exposes `validate_prompt_budget(token_count, profile)` for request clients. Clients must obtain the token count from the same model tokenizer (for example, llama.cpp's `/tokenize` endpoint), call the budget validator before inference, and pass the profile's sampling values and stop sequence in the completion request. The accepted prompt boundary is 3,328 tokens; 3,329 is rejected. The runtime does not truncate or silently drop prompt content.
 
 ## Download the GitHub Release
 
