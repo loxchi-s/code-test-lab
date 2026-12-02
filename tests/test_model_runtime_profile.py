@@ -1,7 +1,13 @@
 import json
+import runpy
 from pathlib import Path
 
+import pytest
+
 MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / "qwen2.5-coder-1.5b"
+RUNTIME_MODULE = runpy.run_path(str(MODEL_DIR / "run_server.py"))
+load_profile = RUNTIME_MODULE["load_profile"]
+build_server_command = RUNTIME_MODULE["build_server_command"]
 
 
 def test_runtime_profile_uses_q8_0_for_both_kv_caches() -> None:
@@ -13,14 +19,74 @@ def test_runtime_profile_uses_q8_0_for_both_kv_caches() -> None:
 
 
 def test_kv_cache_quantization_does_not_change_gguf_weight_quantization() -> None:
-    profile = json.loads((MODEL_DIR / "runtime-profile.json").read_text(encoding="utf-8"))
+    profile = load_profile()
 
     assert profile["model"]["quantization"] == "Q4_K_M"
 
 
-def test_llama_cpp_readme_applies_runtime_kv_cache_settings() -> None:
+def test_launcher_maps_profile_to_llama_cpp_arguments() -> None:
+    profile = load_profile()
+    command = build_server_command(
+        profile,
+        Path("/models/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf"),
+        "/usr/bin/llama-server",
+        "127.0.0.1",
+        8080,
+    )
+
+    assert command[0] == "/usr/bin/llama-server"
+    assert "--cache-type-k" in command
+    assert command[command.index("--cache-type-k") + 1] == "q8_0"
+    assert "--cache-type-v" in command
+    assert command[command.index("--cache-type-v") + 1] == "q8_0"
+    assert command[command.index("--ctx-size") + 1] == "4096"
+    assert command[command.index("--predict") + 1] == "768"
+    assert "--no-context-shift" in command
+
+
+@pytest.mark.parametrize("field", ["cache_type_k", "cache_type_v"])
+def test_profile_rejects_non_q8_0_kv_cache(tmp_path: Path, field: str) -> None:
+    profile = json.loads((MODEL_DIR / "runtime-profile.json").read_text(encoding="utf-8"))
+    profile["runtime"][field] = "f16"
+    path = tmp_path / "profile.json"
+    path.write_text(json.dumps(profile), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=field):
+        load_profile(path)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("context_shift", True),
+        ("retry", True),
+        ("truncate_prompt", True),
+        ("drop_context", True),
+        ("context_tokens", True),
+        ("max_output_tokens", 4096),
+    ],
+)
+def test_profile_rejects_unsafe_runtime_settings(
+    tmp_path: Path, field: str, value: object
+) -> None:
+    profile = json.loads((MODEL_DIR / "runtime-profile.json").read_text(encoding="utf-8"))
+    profile["runtime"][field] = value
+    path = tmp_path / "profile.json"
+    path.write_text(json.dumps(profile), encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        load_profile(path)
+
+
+def test_launcher_rejects_invalid_port() -> None:
+    with pytest.raises(ValueError, match="TCP port"):
+        build_server_command(load_profile(), Path("model.gguf"), port=70000)
+
+
+def test_llama_cpp_readme_documents_profile_driven_launcher() -> None:
     readme = (MODEL_DIR / "README.md").read_text(encoding="utf-8")
 
+    assert "python run_server.py" in readme
     assert "--cache-type-k q8_0" in readme
     assert "--cache-type-v q8_0" in readme
     assert "not configured by this Modelfile" in readme
