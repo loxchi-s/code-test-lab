@@ -121,6 +121,7 @@ jobs:
             dist/SHA256SUMS \
             dist/runtime-profile.json \
             dist/Modelfile \
+            dist/run_server.py \
             dist/README.md \
             dist/LICENSE \
             --target "$GITHUB_SHA" \
