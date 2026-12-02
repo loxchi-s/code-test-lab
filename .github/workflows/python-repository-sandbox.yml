@@ -12,6 +12,11 @@ on:
         required: false
         default: main
         type: string
+      requirements_file:
+        description: "Optional path to a requirements*.txt file in the target repository. Leave empty to auto-detect exactly one."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -98,9 +103,104 @@ jobs:
             exit 2
           fi
 
+      - name: Discover and validate target dependency manifest
+        id: dependencies
+        if: ${{ steps.build-image.outcome == 'success' }}
+        env:
+          REQUESTED_REQUIREMENTS_FILE: ${{ inputs.requirements_file }}
+        run: |
+          set -euo pipefail
+          dependency_file="$(printf '%s' "$REQUESTED_REQUIREMENTS_FILE" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if [[ -z "$dependency_file" ]]; then
+            mapfile -t candidates < <(
+              find target-repository \
+                -type d \( -name .git -o -name .venv -o -name venv -o -name node_modules \) -prune -o \
+                -type f -name 'requirements*.txt' -print | sort
+            )
+            if (( ${#candidates[@]} == 1 )); then
+              dependency_file="${candidates[0]#target-repository/}"
+            elif (( ${#candidates[@]} > 1 )); then
+              printf '::error::Found multiple requirements files; set the requirements_file input explicitly:\n'
+              printf ' - %s\n' "${candidates[@]}"
+              exit 2
+            fi
+          fi
+
+          if [[ -z "$dependency_file" ]]; then
+            echo "No requirements*.txt manifest found; using the base test image."
+            printf 'file=\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ ! "$dependency_file" =~ ^[A-Za-z0-9._/-]+$ ]] || \
+             [[ "$dependency_file" == /* ]] || \
+             [[ "$dependency_file" == *..* ]] || \
+             [[ ! -f "target-repository/$dependency_file" ]] || \
+             [[ -L "target-repository/$dependency_file" ]]; then
+            echo "::error::requirements_file must be a regular file inside the target repository and use a safe relative path"
+            exit 2
+          fi
+
+          target_root="$(realpath target-repository)"
+          manifest_path="$(realpath -e "target-repository/$dependency_file")"
+          if [[ "$manifest_path" != "$target_root/"* ]]; then
+            echo "::error::requirements_file resolves outside the target repository"
+            exit 2
+          fi
+
+          # Keep pip directives, nested includes, local paths, and direct URLs out of
+          # this generic runner. Wheels only are installed in the isolated build stage.
+          docker run --rm --network none \
+            --mount "type=bind,src=${GITHUB_WORKSPACE}/target-repository,dst=/workspace/target,readonly" \
+            --entrypoint python "code-test-lab-python:${GITHUB_SHA}" -I -c '
+          import pathlib, re, sys
+          path = pathlib.Path("/workspace/target") / sys.argv[1]
+          for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+              line = raw.split("#", 1)[0].strip()
+              if not line:
+                  continue
+              if line.startswith(("-", ".", "/", "\\\\")) or "\\\\" in line or re.search(r"(?i)(https?://|git\\+|file:|\\s@\\s)", line):
+                  raise SystemExit(f"unsafe pip requirement syntax at line {number}: {line!r}")
+          ' "$dependency_file"
+
+          printf 'file=%s\n' "$dependency_file" >> "$GITHUB_OUTPUT"
+
+      - name: Build isolated image with target runtime dependencies
+        id: prepare-dependencies
+        if: ${{ steps.dependencies.outputs.file != '' }}
+        env:
+          DEPENDENCY_FILE: ${{ steps.dependencies.outputs.file }}
+        run: |
+          set -euo pipefail
+          target_image="code-test-lab-python-target:${GITHUB_RUN_ID}"
+          docker build --network=default --file - --tag "$target_image" target-repository <<DOCKERFILE
+          FROM code-test-lab-python:${GITHUB_SHA}
+          USER root
+          COPY ${DEPENDENCY_FILE} /tmp/target-requirements.txt
+          RUN python -m pip install --no-cache-dir --disable-pip-version-check --no-input --timeout 10 --retries 1 --only-binary=:all: -r /tmp/target-requirements.txt \
+              && rm -f /tmp/target-requirements.txt
+          USER 10001:10001
+          DOCKERFILE
+          printf 'image=%s\n' "$target_image" >> "$GITHUB_OUTPUT"
+
+      - name: Select test image
+        id: test-image
+        if: ${{ steps.build-image.outcome == 'success' }}
+        env:
+          DEPENDENCY_IMAGE: ${{ steps.prepare-dependencies.outputs.image }}
+        run: |
+          if [[ -n "$DEPENDENCY_IMAGE" ]]; then
+            image="$DEPENDENCY_IMAGE"
+          else
+            image="code-test-lab-python:${GITHUB_SHA}"
+          fi
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
       - name: Run target pytest suite without network or credentials
         if: ${{ steps.build-image.outcome == 'success' }}
         timeout-minutes: 20
+        env:
+          TEST_IMAGE: ${{ steps.test-image.outputs.image }}
         run: |
           marker="$(cat /proc/sys/kernel/random/uuid)"
           restore_workflow_commands() {
@@ -128,5 +228,5 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             --user 10001:10001 \
             --entrypoint python \
-            "code-test-lab-python:${GITHUB_SHA}" \
+            "$TEST_IMAGE" \
             -I -c 'import sys; sys.dont_write_bytecode = True; import pytest; sys.path.insert(0, "/workspace/target"); raise SystemExit(pytest.main(["-q", "-p", "no:cacheprovider", "/workspace/target"]))' 2>&1
