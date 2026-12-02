@@ -73,7 +73,8 @@ jobs:
             exit 0
           fi
 
-          if ! gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100" --jq '.[].filename' | grep -Eq '^(src/code_test_lab/|tests/e2e/go/)'; then
+          changed_files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100" --jq '.[].filename')"
+          if ! grep -Eq '^(src/code_test_lab/|tests/e2e/go/)' <<< "$changed_files"; then
             echo "PR does not change Go sandbox or adapter code; trusted Go E2E is not applicable"
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             exit 0
