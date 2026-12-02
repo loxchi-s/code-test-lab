@@ -53,6 +53,11 @@ jobs:
           grep -q -- '--cache-type-v' <<< "$help"
           grep -q -- '--no-context-shift' <<< "$help"
           grep -q -- '--predict' <<< "$help"
+          grep -q -- '--temp' <<< "$help"
+          grep -q -- '--top-p' <<< "$help"
+          grep -q -- '--top-k' <<< "$help"
+          grep -q -- '--repeat-penalty' <<< "$help"
+          grep -q -- '--repeat-last-n' <<< "$help"
 
       - name: Download and verify immutable GGUF asset
         env:
@@ -100,29 +105,41 @@ jobs:
         run: |
           set -euo pipefail
           response="$RUNNER_TEMP/inference-response.json"
+          prompt='Write one Go function named add that returns the sum of two integers. Output code only.'
+          profile="models/qwen2.5-coder-1.5b/runtime-profile.json"
+          jq -n --arg content "$prompt" '{content: $content}' \
+            | curl --fail --silent --show-error http://127.0.0.1:8080/tokenize \
+                -H 'Content-Type: application/json' --data-binary @- \
+                --output "$RUNNER_TEMP/tokenized-prompt.json"
+          token_count="$(jq -er '.tokens | length' "$RUNNER_TEMP/tokenized-prompt.json")"
+          python - "$token_count" "$profile" <<'PY'
+          import runpy
+          import sys
+          from pathlib import Path
+
+          runtime = runpy.run_path("models/qwen2.5-coder-1.5b/run_server.py")
+          profile = runtime["load_profile"](Path(sys.argv[2]))
+          runtime["validate_prompt_budget"](int(sys.argv[1]), profile)
+          PY
+          jq -n --arg prompt "$prompt" --slurpfile profile "$profile" '
+            {
+              model: "qwen2.5-coder-1.5b",
+              messages: [{role: "user", content: $prompt}],
+              max_tokens: 64,
+              temperature: $profile[0].runtime.temperature,
+              top_p: $profile[0].runtime.top_p,
+              top_k: $profile[0].runtime.top_k,
+              repeat_penalty: $profile[0].runtime.repeat_penalty,
+              repeat_last_n: $profile[0].runtime.repeat_last_n,
+              stop: $profile[0].runtime.stop,
+              stream: false
+            }
+          ' > "$RUNNER_TEMP/inference-request.json"
           curl --fail --silent --show-error --max-time 600 \
             http://127.0.0.1:8080/v1/chat/completions \
             -H 'Content-Type: application/json' \
             --output "$response" \
-            --data-binary @- <<'JSON'
-          {
-            "model": "qwen2.5-coder-1.5b",
-            "messages": [
-              {
-                "role": "user",
-                "content": "Write one Go function named add that returns the sum of two integers. Output code only."
-              }
-            ],
-            "max_tokens": 64,
-            "temperature": 0.1,
-            "top_p": 0.3,
-            "top_k": 15,
-            "repeat_penalty": 1.1,
-            "repeat_last_n": 64,
-            "stop": ["<|im_end|>"],
-            "stream": false
-          }
-          JSON
+            --data-binary @"$RUNNER_TEMP/inference-request.json"
           jq -e '
             (.choices | type == "array" and length == 1)
             and (.choices[0].message.content | type == "string" and length > 0)
