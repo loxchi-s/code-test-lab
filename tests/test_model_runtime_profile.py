@@ -65,9 +65,6 @@ def test_profile_rejects_non_q8_0_kv_cache(tmp_path: Path, field: str) -> None:
         ("max_attempts", True),
         ("context_tokens", True),
         ("max_output_tokens", 4096),
-        ("temperature", True),
-        ("top_p", True),
-        ("repeat_penalty", True),
     ],
 )
 def test_profile_rejects_unsafe_runtime_settings(
@@ -111,3 +108,15 @@ def test_output_budget_accepts_profile_boundary() -> None:
 def test_output_budget_rejects_one_token_over_boundary() -> None:
     with pytest.raises(ValueError, match="between 1 and 768"):
         validate_output_budget(769, load_profile())
+
+
+
+@pytest.mark.parametrize("field", ["temperature", "top_p", "repeat_penalty"])
+def test_profile_rejects_boolean_sampling_values(tmp_path: Path, field: str) -> None:
+    profile = json.loads((MODEL_DIR / "runtime-profile.json").read_text(encoding="utf-8"))
+    profile["runtime"][field] = True
+    path = tmp_path / "profile.json"
+    path.write_text(json.dumps(profile), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="must be numeric"):
+        load_profile(path)
