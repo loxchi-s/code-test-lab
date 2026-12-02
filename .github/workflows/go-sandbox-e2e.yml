@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   go-sandbox-e2e:
@@ -59,3 +60,11 @@ jobs:
             echo '::error::Sandbox container leaked'
             exit 1
           fi
+
+  trusted-go-sandbox:
+    name: Trusted Go Sandbox E2E (protected main)
+    if: github.event_name == 'pull_request'
+    uses: loxchi-s/code-test-lab/.github/workflows/trusted-go-sandbox.yml@b49386498561cc96f550b5890b1b669600332cfe
+    permissions:
+      contents: read
+      pull-requests: read
