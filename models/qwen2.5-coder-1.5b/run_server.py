@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 from pathlib import Path
@@ -33,12 +34,12 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
     if model.get("format") != "GGUF" or not isinstance(model_file, str) or Path(model_file).name != model_file:
         raise ValueError("Profile must identify a safe GGUF filename")
 
-    integer_fields = ("context_tokens", "max_output_tokens", "threads", "parallel_slots")
+    integer_fields = ("context_tokens", "max_prompt_tokens", "max_output_tokens", "threads", "parallel_slots")
     for field in integer_fields:
         if type(runtime.get(field)) is not int or runtime[field] <= 0:
             raise ValueError(f"runtime.{field} must be a positive integer")
-    if runtime["max_output_tokens"] >= runtime["context_tokens"]:
-        raise ValueError("Output cap must be smaller than the context window")
+    if runtime["max_prompt_tokens"] + runtime["max_output_tokens"] > runtime["context_tokens"]:
+        raise ValueError("Prompt budget plus output cap exceeds the context window")
 
     for field in ("cache_type_k", "cache_type_v"):
         if runtime.get(field) != "q8_0":
@@ -52,13 +53,20 @@ def load_profile(path: Path = PROFILE_PATH) -> dict[str, Any]:
         raise ValueError("Prompt truncation and context dropping must remain disabled")
 
     for field in ("temperature", "top_p", "repeat_penalty"):
-        if type(runtime.get(field)) not in (int, float):
-            raise ValueError(f"runtime.{field} must be numeric")
+        value = runtime.get(field)
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"runtime.{field} must be finite and numeric")
+    if runtime["temperature"] < 0:
+        raise ValueError("runtime.temperature must be non-negative")
+    if not 0 < runtime["top_p"] <= 1:
+        raise ValueError("runtime.top_p must be in (0, 1]")
+    if runtime["repeat_penalty"] <= 0:
+        raise ValueError("runtime.repeat_penalty must be positive")
     if type(runtime.get("top_k")) is not int or runtime["top_k"] <= 0:
         raise ValueError("runtime.top_k must be a positive integer")
     if type(runtime.get("repeat_last_n")) is not int or runtime["repeat_last_n"] <= 0:
         raise ValueError("runtime.repeat_last_n must be a positive integer")
-    if not isinstance(runtime.get("stop"), list) or not all(
+    if not isinstance(runtime.get("stop"), list) or not runtime["stop"] or not all(
         isinstance(item, str) and item for item in runtime["stop"]
     ):
         raise ValueError("runtime.stop must be a non-empty list of strings")
@@ -93,12 +101,51 @@ def build_server_command(
         str(runtime["parallel_slots"]),
         "--predict",
         str(runtime["max_output_tokens"]),
+        "--temp",
+        str(runtime["temperature"]),
+        "--top-p",
+        str(runtime["top_p"]),
+        "--top-k",
+        str(runtime["top_k"]),
+        "--repeat-penalty",
+        str(runtime["repeat_penalty"]),
+        "--repeat-last-n",
+        str(runtime["repeat_last_n"]),
         "--no-context-shift",
         "--cache-type-k",
         runtime["cache_type_k"],
         "--cache-type-v",
         runtime["cache_type_v"],
     ]
+
+
+
+def validate_prompt_budget(prompt_token_count: int, profile: dict[str, Any]) -> None:
+    """Reject requests that exceed the profile's token budget; never truncate."""
+    if type(prompt_token_count) is not int or prompt_token_count < 0:
+        raise ValueError("Prompt token count must be a non-negative integer")
+    limit = profile["runtime"]["max_prompt_tokens"]
+    if prompt_token_count > limit:
+        raise ValueError(
+            f"Prompt has {prompt_token_count} tokens; profile limit is {limit}"
+        )
+
+
+def completion_parameters(profile: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]:
+    """Return request-level sampling defaults from the validated profile."""
+    runtime = profile["runtime"]
+    output_limit = runtime["max_output_tokens"] if max_tokens is None else max_tokens
+    if type(output_limit) is not int or not 1 <= output_limit <= runtime["max_output_tokens"]:
+        raise ValueError("Request max_tokens must be between 1 and the profile output cap")
+    return {
+        "max_tokens": output_limit,
+        "temperature": runtime["temperature"],
+        "top_p": runtime["top_p"],
+        "top_k": runtime["top_k"],
+        "repeat_penalty": runtime["repeat_penalty"],
+        "repeat_last_n": runtime["repeat_last_n"],
+        "stop": list(runtime["stop"]),
+    }
 
 
 def main() -> None:
