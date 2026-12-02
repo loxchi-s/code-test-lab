@@ -41,21 +41,21 @@ jobs:
           fi
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Download pinned upstream GGUF
+      - name: Download pinned bartowski GGUF
         shell: bash
         env:
-          HF_REVISION: f86cb2c1fa58255f8052cc32aeede1b7482d4361
-          GGUF_NAME: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
-          GGUF_SHA256: cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046
+          HF_REVISION: 1af47f78b1f9b0c242fabe43f7a365d5a67f3207
+          GGUF_NAME: Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf
+          GGUF_SHA256: f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239
         run: |
           set -euo pipefail
           mkdir -p dist
-          url="https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/$GGUF_NAME"
+          url="https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/$GGUF_NAME"
           curl --fail --location --silent --show-error \
             --retry 3 --retry-all-errors --connect-timeout 30 --max-time 3600 \
             --output "dist/$GGUF_NAME" "$url"
           actual_size="$(stat -c '%s' "dist/$GGUF_NAME")"
-          if [[ "$actual_size" != "1117320768" ]]; then
+          if [[ "$actual_size" != "986048800" ]]; then
             echo "::error::Unexpected GGUF size: $actual_size bytes"
             exit 1
           fi
@@ -65,7 +65,7 @@ jobs:
       - name: Assemble release metadata
         shell: bash
         env:
-          HF_REVISION: f86cb2c1fa58255f8052cc32aeede1b7482d4361
+          LICENSE_REVISION: 2e1fd397ee46e1388853d2af2c993145b0f1098a
         run: |
           set -euo pipefail
           cp models/qwen2.5-coder-1.5b/README.md dist/README.md
@@ -73,22 +73,23 @@ jobs:
           cp models/qwen2.5-coder-1.5b/Modelfile dist/Modelfile
           curl --fail --location --silent --show-error --max-time 60 \
             --output dist/LICENSE \
-            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/$HF_REVISION/LICENSE"
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct/resolve/$LICENSE_REVISION/LICENSE"
           grep -q "Apache License" dist/LICENSE
           grep -q "Copyright 2024 Alibaba Cloud" dist/LICENSE
           cat > dist/RELEASE-NOTES.md <<'EOF'
           ## Qwen2.5-Coder 1.5B — Q4_K_M
 
-          This release packages the upstream Qwen GGUF and this repository's inference preset.
+          This release packages the existing bartowski Q4_K_M quantization and this repository's inference preset.
 
-          - Base weights: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
-          - Upstream revision: f86cb2c1fa58255f8052cc32aeede1b7482d4361
+          - Base weights: Qwen/Qwen2.5-Coder-1.5B-Instruct
+          - Quantized GGUF source: bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF
+          - Upstream revision: 1af47f78b1f9b0c242fabe43f7a365d5a67f3207
           - Quantization: Q4_K_M
-          - SHA-256: cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046
+          - SHA-256: f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239
           - Runtime profile: 4,096 context, 768 output tokens, temperature 0.1, top_p 0.3, top_k 15, repeat penalty 1.1, repeat_last_n 64
           - Retry policy: one inference request; automatic retry disabled
 
-          **Weight provenance:** the GGUF weights are upstream Qwen weights and are not fine-tuned or modified by this repository. The adjustment in this release is the runtime inference profile. See LICENSE for the upstream Apache-2.0 terms.
+          **Weight provenance:** this is the existing upstream bartowski quantization of Qwen weights. This repository does not fine-tune or modify the GGUF weights. The adjustment in this release is the runtime inference profile. See LICENSE for the base model's Apache-2.0 terms.
           EOF
 
       - name: Create GitHub Release and upload verified assets
@@ -104,7 +105,7 @@ jobs:
             exit 1
           fi
           gh release create "$RELEASE_TAG" \
-            "dist/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf" \
+            "dist/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf" \
             dist/SHA256SUMS \
             dist/runtime-profile.json \
             dist/Modelfile \
