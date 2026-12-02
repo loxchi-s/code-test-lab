@@ -23,5 +23,5 @@ and it does not replace review of the adapter implementation or the repository's
 other security controls.
 
 Only same-repository pull requests targeting `main` are currently eligible.
-The resulting commit status is `Trusted Go Sandbox E2E`; repository
-administrators must configure that context as required if it is to gate merges.
+The reusable workflow emits a separate GitHub Actions check for the trusted-test job.
+Repository administrators must configure that check as required if it is to gate merges.
