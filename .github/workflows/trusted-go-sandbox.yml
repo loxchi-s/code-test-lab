@@ -1,0 +1,192 @@
+name: Trusted Go Sandbox E2E
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: trusted-go-sandbox-${{ github.event.workflow_run.id }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: ${{ github.event.workflow_run.event == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      should_run: ${{ steps.validate.outputs.should_run }}
+      pr_number: ${{ steps.validate.outputs.pr_number }}
+      candidate_sha: ${{ steps.validate.outputs.candidate_sha }}
+    steps:
+      - name: Validate completed CI run and associated pull request
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$RUN_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
+            echo "External fork PRs are not eligible for this trusted runner"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          pull_requests="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/pull_requests")"
+          count="$(jq 'length' <<< "$pull_requests")"
+          if [[ "$count" != "1" ]]; then
+            echo "Expected exactly one associated pull request; found $count"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          pr_number="$(jq -r '.[0].number // empty' <<< "$pull_requests")"
+          pr_head_sha="$(jq -r '.[0].head.sha // empty' <<< "$pull_requests")"
+          pr_head_repo="$(jq -r '.[0].head.repo.full_name // empty' <<< "$pull_requests")"
+          pr_base="$(jq -r '.[0].base.ref // empty' <<< "$pull_requests")"
+          pr_state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number" --jq '.state')"
+
+          if [[ -z "$pr_number" || "$pr_head_repo" != "$GITHUB_REPOSITORY" || "$pr_base" != "main" || "$pr_state" != "open" || "$pr_head_sha" != "$RUN_SHA" ]]; then
+            echo "PR metadata does not match the completed CI run; refusing candidate execution"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed_files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100")"
+          if ! jq -e '
+            any(.[];
+              (.filename | startswith("src/code_test_lab/")) or
+              (.filename | startswith("tests/e2e/go/"))
+            )
+          ' <<< "$changed_files" >/dev/null; then
+            echo "PR does not change Go sandbox or adapter code; trusted Go E2E is not applicable"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "pr_number=$pr_number" >> "$GITHUB_OUTPUT"
+          echo "candidate_sha=$pr_head_sha" >> "$GITHUB_OUTPUT"
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
+  trusted-test:
+    needs: validate
+    if: ${{ needs.validate.result == 'success' && needs.validate.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout protected main harness
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Fetch candidate source as data only
+        env:
+          CANDIDATE_SHA: ${{ needs.validate.outputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/trusted-candidates"
+          source="$RUNNER_TEMP/candidate-source"
+          mkdir -p "$root/candidate" "$source"
+          git fetch --no-tags --depth=1 origin "$CANDIDATE_SHA"
+          git archive "$CANDIDATE_SHA" tests/e2e/go/candidate | tar -x -C "$source"
+          test -f "$source/tests/e2e/go/candidate/go.mod"
+          cp -a "$source/tests/e2e/go/candidate/." "$root/candidate/"
+          du -sm "$root/candidate"
+          if [[ "$(du -sm "$root/candidate" | cut -f1)" -gt 64 ]]; then
+            echo "::error::Candidate module exceeds the 64 MiB staging limit"
+            exit 2
+          fi
+          if find "$root/candidate" -type l -print -quit | grep -q .; then
+            echo "::error::Candidate module contains a symbolic link"
+            exit 2
+          fi
+          PYTHONPATH="$GITHUB_WORKSPACE/src" python -I - "$root" "$root/candidate" <<'PY'
+          import sys
+          from code_test_lab.workspace import validate_candidate_workspace
+
+          validate_candidate_workspace(sys.argv[2], sys.argv[1])
+          PY
+          echo "Candidate staged at $root/candidate"
+
+      - name: Build image from protected Dockerfile and trusted tests
+        run: |
+          docker build --pull \
+            --file tests/trusted/go/Dockerfile \
+            --tag trusted-go-harness:"$GITHUB_SHA" \
+            tests/trusted/go
+
+      - name: Execute trusted Go contract tests in restricted container
+        timeout-minutes: 5
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/trusted-candidates/candidate
+          CONTAINER_NAME: trusted-go-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          docker run --rm --name "$CONTAINER_NAME" \
+            --network none \
+            --read-only \
+            --mount "type=bind,src=$CANDIDATE_DIR,dst=/workspace,readonly" \
+            --workdir /harness \
+            --tmpfs /go-tmp:rw,exec,nosuid,nodev,size=256m \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m \
+            --memory 2g --memory-swap 2g --cpus 2 --pids-limit 128 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user 10001:10001 \
+            --env GOCACHE=/go-tmp/cache \
+            --env GOPATH=/go-tmp/gopath \
+            --env GOMODCACHE=/go-tmp/gomodcache \
+            --env GOTMPDIR=/go-tmp \
+            --env GOTOOLCHAIN=local \
+            --env HOME=/go-tmp \
+            trusted-go-harness:"$GITHUB_SHA" \
+            go test -count=1 -v ./...
+
+      - name: Remove trusted test container
+        if: always()
+        env:
+          CONTAINER_NAME: trusted-go-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+        run: docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+
+  report:
+    needs: [validate, trusted-test]
+    if: ${{ always() && needs.validate.result == 'success' && needs.validate.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      statuses: write
+    steps:
+      - name: Publish trusted result on candidate commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ needs.validate.outputs.candidate_sha }}
+          TEST_RESULT: ${{ needs.trusted-test.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ "$TEST_RESULT" == "success" ]]; then
+            state=success
+            description="Protected Go contract and isolation tests passed"
+          else
+            state=failure
+            description="Protected Go contract or isolation tests failed"
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE_SHA" \
+            -f state="$state" \
+            -f context="Trusted Go Sandbox E2E" \
+            -f description="$description" \
+            -f target_url="$RUN_URL"
