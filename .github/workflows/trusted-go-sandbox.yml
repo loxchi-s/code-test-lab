@@ -66,9 +66,11 @@ jobs:
             skip_candidate
           fi
 
-          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "candidate_sha=$pr_head_sha" >> "$GITHUB_OUTPUT"
-          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "pr_number=$PR_NUMBER"
+            echo "candidate_sha=$pr_head_sha"
+            echo "should_run=true"
+          } >> "$GITHUB_OUTPUT"
 
   trusted-test:
     needs: validate
