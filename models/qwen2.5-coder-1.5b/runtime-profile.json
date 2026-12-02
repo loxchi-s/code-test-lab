@@ -22,6 +22,8 @@
     "context_tokens": 4096,
     "max_output_tokens": 768,
     "threads": 4,
+    "parallel_slots": 1,
+    "context_shift": false,
     "temperature": 0.1,
     "top_p": 0.3,
     "top_k": 15,
