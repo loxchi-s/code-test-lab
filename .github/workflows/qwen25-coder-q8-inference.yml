@@ -67,7 +67,7 @@ jobs:
             --retry 3 --retry-all-errors --connect-timeout 30 --max-time 1800 \
             --output "$RUNNER_TEMP/qwen-model/$GGUF_NAME" "$url"
           test "$(stat -c '%s' "$RUNNER_TEMP/qwen-model/$GGUF_NAME")" = "986048800"
-          printf '%s  %s\\n' "$GGUF_SHA256" "$RUNNER_TEMP/qwen-model/$GGUF_NAME" | sha256sum --check
+          printf '%s  %s\n' "$GGUF_SHA256" "$RUNNER_TEMP/qwen-model/$GGUF_NAME" | sha256sum --check
 
       - name: Launch server from runtime profile
         run: |
