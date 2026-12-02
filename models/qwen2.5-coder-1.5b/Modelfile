@@ -1,4 +1,4 @@
-FROM ./qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+FROM ./Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf
 
 PARAMETER temperature 0.1
 PARAMETER top_p 0.3
