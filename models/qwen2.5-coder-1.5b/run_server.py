@@ -117,7 +117,6 @@ def build_server_command(
     ]
 
 
-
 def validate_prompt_budget(prompt_token_count: int, profile: dict[str, Any]) -> None:
     """Reject requests that exceed the profile's token budget; never truncate."""
     if type(prompt_token_count) is not int or prompt_token_count < 0:
@@ -160,7 +159,7 @@ def main() -> None:
             args.host,
             args.port,
         )
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         parser.error(str(exc))
 
     os.execvp(command[0], command)  # nosec B606 - argv-only process replacement; no shell.
