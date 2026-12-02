@@ -9,6 +9,7 @@ RUNTIME_MODULE = runpy.run_path(str(MODEL_DIR / "run_server.py"))
 load_profile = RUNTIME_MODULE["load_profile"]
 build_server_command = RUNTIME_MODULE["build_server_command"]
 validate_prompt_budget = RUNTIME_MODULE["validate_prompt_budget"]
+validate_output_budget = RUNTIME_MODULE["validate_output_budget"]
 
 
 def test_runtime_profile_uses_q8_0_for_both_kv_caches() -> None:
@@ -97,3 +98,13 @@ def test_readme_documents_profile_driven_launcher() -> None:
 
     assert "python run_server.py" in readme
     assert "not configured by this Modelfile" in readme
+
+
+
+def test_output_budget_accepts_profile_boundary() -> None:
+    validate_output_budget(768, load_profile())
+
+
+def test_output_budget_rejects_one_token_over_boundary() -> None:
+    with pytest.raises(ValueError, match="between 1 and 768"):
+        validate_output_budget(769, load_profile())
