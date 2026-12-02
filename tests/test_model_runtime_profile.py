@@ -1,5 +1,6 @@
 import json
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ load_profile = RUNTIME_MODULE["load_profile"]
 build_server_command = RUNTIME_MODULE["build_server_command"]
 validate_prompt_budget = RUNTIME_MODULE["validate_prompt_budget"]
 validate_output_budget = RUNTIME_MODULE["validate_output_budget"]
+main = RUNTIME_MODULE["main"]
 
 
 def test_runtime_profile_uses_q8_0_for_both_kv_caches() -> None:
@@ -100,7 +102,6 @@ def test_readme_documents_profile_driven_launcher() -> None:
     assert "not configured by this Modelfile" in readme
 
 
-
 def test_output_budget_accepts_profile_boundary() -> None:
     validate_output_budget(768, load_profile())
 
@@ -108,7 +109,6 @@ def test_output_budget_accepts_profile_boundary() -> None:
 def test_output_budget_rejects_one_token_over_boundary() -> None:
     with pytest.raises(ValueError, match="between 1 and 768"):
         validate_output_budget(769, load_profile())
-
 
 
 @pytest.mark.parametrize("field", ["temperature", "top_p", "repeat_penalty"])
@@ -120,3 +120,22 @@ def test_profile_rejects_boolean_sampling_values(tmp_path: Path, field: str) -> 
 
     with pytest.raises(TypeError, match="must be numeric"):
         load_profile(path)
+
+
+def test_cli_reports_malformed_nested_profile_without_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    profile_path = tmp_path / "profile.json"
+    profile_path.write_text(
+        json.dumps({"schema_version": 1, "model": [], "runtime": {}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["run_server.py", "--profile", str(profile_path)])
+
+    with pytest.raises(SystemExit) as error:
+        main()
+
+    assert error.value.code == 2
+    stderr = capsys.readouterr().err
+    assert "Profile must contain model and runtime objects" in stderr
+    assert "Traceback" not in stderr
