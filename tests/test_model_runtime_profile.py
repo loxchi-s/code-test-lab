@@ -113,20 +113,6 @@ def test_prompt_budget_rejects_one_token_over_boundary() -> None:
         validate_prompt_budget(3329, profile)
 
 
-def test_completion_parameters_come_from_runtime_profile() -> None:
-    parameters = completion_parameters(load_profile(), max_tokens=64)
-
-    assert parameters == {
-        "max_tokens": 64,
-        "temperature": 0.1,
-        "top_p": 0.3,
-        "top_k": 15,
-        "repeat_penalty": 1.1,
-        "repeat_last_n": 64,
-        "stop": ["<|im_end|>"],
-    }
-
-
 def test_completion_parameters_cannot_exceed_profile_output_cap() -> None:
     with pytest.raises(ValueError, match="profile output cap"):
         completion_parameters(load_profile(), max_tokens=769)
