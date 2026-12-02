@@ -1,8 +1,9 @@
 # Trusted Go Sandbox Harness
 
 This harness is maintained on the protected `main` branch and is executed by
-`.github/workflows/trusted-go-sandbox.yml` after the repository's existing
-`CI` workflow completes for a pull request.
+`.github/workflows/trusted-go-sandbox.yml` through a reusable workflow call
+from the pull request workflow. The reusable workflow itself must be referenced
+by an immutable protected-main commit SHA.
 
 The workflow checks out this directory from `main`. It fetches only the
 candidate Go module as source data, validates the staged workspace with the
