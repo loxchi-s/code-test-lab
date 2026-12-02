@@ -38,7 +38,7 @@ This directory defines the reproducible runtime profile and GitHub Release packa
 
 The prompt must fit the configured context budget. The runtime must reject oversized prompts rather than truncate input or silently drop context.
 
-The profile is declarative metadata. A llama.cpp launcher/consumer must read `runtime.cache_type_k` and `runtime.cache_type_v` and apply the corresponding server options; this repository does not currently provide a profile loader.
+The `run_server.py` launcher reads and validates this profile, then maps its context, output cap, thread, parallel-slot, context-shift, and K/V cache settings to llama.cpp arguments. It fails closed if the profile violates the Q8_0, one-attempt, or no-truncation contract. Sampling settings (temperature, top-p, top-k, repeat penalty, repeat lookback, and stop sequence) are request parameters and must be supplied by the calling client. The launcher does not implement prompt tokenization or enforce the 3,328-token prompt budget; clients must enforce that budget before sending requests.
 
 ## Download the GitHub Release
 
@@ -50,26 +50,21 @@ gh release download qwen25-coder-1.5b-gguf-v1.0.0 \
 sha256sum --check SHA256SUMS
 ~~~
 
-The release contains the GGUF file, SHA256SUMS, runtime-profile.json, Modelfile, this README, and the Qwen base-model Apache-2.0 license.
+The release contains the GGUF file, SHA256SUMS, runtime-profile.json, `run_server.py`, Modelfile, this README, and the Qwen base-model Apache-2.0 license.
 
 ## Run with llama.cpp
 
 Build/install a llama.cpp version that supports `--cache-type-k` and `--cache-type-v`, then start the server with the runtime profile settings:
 
 ~~~sh
-llama-server \
+python run_server.py \
   --model ./Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf \
+  --llama-server llama-server \
   --host 127.0.0.1 \
-  --port 8080 \
-  --ctx-size 4096 \
-  --threads 4 \
-  --parallel 1 \
-  --no-context-shift \
-  --cache-type-k q8_0 \
-  --cache-type-v q8_0
+  --port 8080
 ~~~
 
-These options quantize the K/V cache to Q8_0; they do not change the GGUF weight quantization from Q4_K_M. Confirm that the selected llama.cpp build exposes both options before deployment.
+The launcher passes `--cache-type-k q8_0` and `--cache-type-v q8_0` from the profile. These options quantize the K/V cache; they do not change the GGUF weight quantization from Q4_K_M. Use a llama.cpp build that exposes both options. The manual GitHub Actions workflow `Qwen2.5-Coder Q8_0 Runtime Inference` builds a pinned CPU version, verifies these options, downloads and checks the immutable GGUF, starts the server through this launcher, asserts K/V cache initialization, and performs one real inference.
 
 Send one inference request using the sampling settings in the release profile:
 
