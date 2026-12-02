@@ -43,8 +43,8 @@ jobs:
           }
 
           if [[ -z "$PR_NUMBER" || "$EVENT_HEAD_REPO" != "$GITHUB_REPOSITORY" || "$EVENT_BASE_REF" != "main" ]]; then
-            echo "Only same-repository pull requests targeting main are eligible"
-            skip_candidate
+            echo "::error::Only same-repository pull requests targeting main are eligible"
+            exit 2
           fi
 
           pr_details="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
@@ -56,8 +56,8 @@ jobs:
           pr_state="$(jq -r '.state // empty' <<< "$pr_details")"
 
           if [[ "$pr_state" != "open" || "$pr_head_repo" != "$GITHUB_REPOSITORY" || "$pr_head_ref" != "$EVENT_HEAD_REF" || "$pr_head_sha" != "$EVENT_HEAD_SHA" || "$pr_base_ref" != "main" || "$pr_base_sha" != "$EVENT_BASE_SHA" ]]; then
-            echo "PR changed after this event or does not match the trusted base; refusing candidate execution"
-            skip_candidate
+            echo "::error::PR changed after this event or does not match the trusted base"
+            exit 2
           fi
 
           changed_files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename')"
@@ -156,31 +156,3 @@ jobs:
           CONTAINER_NAME: trusted-go-e2e-${{ github.run_id }}-${{ github.run_attempt }}
         run: docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
 
-  report:
-    needs: [validate, trusted-test]
-    if: ${{ always() && needs.validate.result == 'success' && needs.validate.outputs.should_run == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      statuses: write
-    steps:
-      - name: Publish trusted result on candidate commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_SHA: ${{ needs.validate.outputs.candidate_sha }}
-          TEST_RESULT: ${{ needs.trusted-test.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          if [[ "$TEST_RESULT" == "success" ]]; then
-            state=success
-            description="Protected Go contract and isolation tests passed"
-          else
-            state=failure
-            description="Protected Go contract or isolation tests failed"
-          fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE_SHA" \
-            -f state="$state" \
-            -f context="Trusted Go Sandbox E2E" \
-            -f description="$description" \
-            -f target_url="$RUN_URL"
